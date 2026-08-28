@@ -20,7 +20,7 @@ com um cursor piscando. É ali que você digita tudo daqui em diante.
 Copie a linha abaixo, cole no terminal (botão direito do mouse cola) e tecle `Enter`:
 
 ```powershell
-cd "C:\Users\to48109\Desktop\Chaos\100_Projetos\Anonimizador"
+cd "C:\Users\fulano\Desktop\Chaos\100_Projetos\Anonimizador"
 ```
 
 > [!tip] Como saber se deu certo
@@ -57,9 +57,9 @@ Pronto. A instalação acabou e não precisa ser repetida.
 
 ### Passo 1. Junte o que você vai precisar
 
-- **Onde está o documento.** Ex.: `C:\Users\to48109\Downloads\peticao.pdf`
+- **Onde está o documento.** Ex.: `C:\Users\fulano\Downloads\peticao.pdf`
 - **Onde a versão anonimizada deve ir.** Escolha uma pasta, ex.:
-  `C:\Users\to48109\Desktop\Anonimizados`. Se não existir, o script cria.
+  `C:\Users\fulano\Desktop\Anonimizados`. Se não existir, o script cria.
 - **Quais dados anonimizar.** Nomes completos, CPFs, endereços — exatamente como
   você os conhece, não precisa ser como estão escritos no documento.
 
@@ -78,8 +78,8 @@ py -3 anonimiza.py "CAMINHO DO DOCUMENTO" --saida "PASTA DE DESTINO" --nome "FUL
 Um exemplo completo e realista:
 
 ```powershell
-py -3 anonimiza.py "C:\Users\to48109\Downloads\peticao.pdf" `
-    --saida "C:\Users\to48109\Desktop\Anonimizados" `
+py -3 anonimiza.py "C:\Users\fulano\Downloads\peticao.pdf" `
+    --saida "C:\Users\fulano\Desktop\Anonimizados" `
     --nome "João Carlos da Silva Souza" `
     --cpf "123.456.789-00" `
     --endereco "Rua das Flores, 100, apto 5"
@@ -208,7 +208,7 @@ dobrada** — é exigência do formato JSON:
 ```json
 {
   "entrada_padrao": "C:\\Processos",
-  "saida_padrao": "C:\\Users\\to48109\\Desktop\\Anonimizados",
+  "saida_padrao": "C:\\Users\\fulano\\Desktop\\Anonimizados",
   "obrigatorias": ["saida"]
 }
 ```
@@ -267,24 +267,3 @@ py -3 anonimiza.py "peticao.pdf" --nome "João Carlos da Silva Souza"
 
 ---
 
-## Cola rápida
-
-```powershell
-# ir para a pasta
-cd "C:\Users\to48109\Desktop\Chaos\100_Projetos\Anonimizador"
-
-# um documento
-py -3 anonimiza.py "arquivo.pdf" --saida "C:\Anonimizados" --nome "Fulano de Tal"
-
-# lote com subpastas, várias pessoas, guardando a chave
-py -3 anonimiza.py "C:\Processos" --recursivo --saida "C:\Anonimizados" `
-    --nome "Fulano de Tal" --nome "Beltrana Silva" --mapa "C:\Anonimizados\mapa.enc"
-
-# ver quem é quem
-py -3 anonimiza.py abrir-mapa "C:\Anonimizados\mapa.enc"
-
-# ver todas as opções
-py -3 anonimiza.py --help
-```
-
-Documentação técnica completa: `100_Projetos/Anonimizador/README.md`.
