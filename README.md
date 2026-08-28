@@ -6,6 +6,15 @@ ou escaneado, via OCR) e grava sempre `.txt`.
 
 ## Instalação
 
+Clone o repositório:
+
+```bash
+git clone https://github.com/cmsdutra/Anonimizador.git
+cd Anonimizador
+```
+
+Instale as dependências:
+
 ```bash
 py -3 -m pip install -r requirements.txt      # Windows
 python3 -m pip install -r requirements.txt    # Linux
