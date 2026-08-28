@@ -1,0 +1,21 @@
+{
+  "_comentario": "Configuração do anonimiza.py. A linha de comando sempre vence: o que estiver aqui só preenche o que você não digitou. Procurado na pasta atual e, depois, ao lado do script; use --config para apontar outro arquivo, ou --sem-config para ignorar todos.",
+
+  "entrada_padrao": "",
+  "saida_padrao": "",
+  "mapa_padrao": "",
+
+  "obrigatorias": ["saida"],
+
+  "recursivo": false,
+  "forcar": false,
+  "sem_auto": false,
+  "sem_ocr": false,
+
+  "classes_auto": ["CPF", "CNPJ", "CEP", "EMAIL", "TELEFONE", "RG", "OAB"],
+
+  "limiar_fuzzy": 88,
+  "min_chars_pagina": 30,
+  "ocr_idioma": "por",
+  "sufixo_saida": ".anon.txt"
+}

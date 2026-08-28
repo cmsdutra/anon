@@ -1,0 +1,10 @@
+# Dependências Python do anonimiza.py
+PyMuPDF>=1.24        # extração de texto e rasterização de PDF
+python-docx>=1.1     # leitura de .docx
+pytesseract>=0.3.10  # wrapper do Tesseract (OCR de PDF escaneado)
+Pillow>=10.0         # imagem intermediária para o OCR
+cryptography>=42.0   # Scrypt + AES-GCM do mapa reverso
+rapidfuzz>=3.0       # opcional: casamento aproximado (fallback: difflib da stdlib)
+
+# Testes
+pytest>=8.0
