@@ -2,7 +2,7 @@
   "_comentario": "Configuração do anonimiza.py. A linha de comando sempre vence: o que estiver aqui só preenche o que você não digitou. Procurado na pasta atual e, depois, ao lado do script; use --config para apontar outro arquivo, ou --sem-config para ignorar todos.",
 
   "entrada_padrao": "",
-  "saida_padrao": "C:\\Users\\to48109\\Documents\\000 - Inbox\\Anonimizados\\",
+  "saida_padrao": "",
   "mapa_padrao": "",
 
   "obrigatorias": ["saida"],
