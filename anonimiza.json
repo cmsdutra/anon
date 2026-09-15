@@ -1,15 +1,13 @@
 {
-  "_comentario": "Configuração do anonimiza.py. A linha de comando sempre vence: o que estiver aqui só preenche o que você não digitou. Procurado na pasta atual e, depois, ao lado do script; use --config para apontar outro arquivo, ou --sem-config para ignorar todos.",
-
-  "entrada_padrao": "",
-  "saida_padrao": "",
-  "mapa_padrao": "",
+  "entrada_padrao": ".\\inbox\\",
+  "saida_padrao": ".\\outputs\\",
+  "mapa_padrao": "\\maps\\default-map.enc",
 
   "obrigatorias": ["saida"],
 
   "recursivo": false,
   "forcar": false,
-  "sem_auto": false,
+  "sem_auto": true,
   "sem_ocr": false,
 
   "classes_auto": ["CPF", "CNPJ", "CEP", "EMAIL", "TELEFONE", "RG", "OAB"],

@@ -333,6 +333,14 @@ def marcar_ambiguidades(entidades: list[Entidade]) -> dict[str, list[Entidade]]:
 
 REGEX_CNJ = re.compile(r"\d{7}[\-\s]?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4}")
 
+# Ids de documento/movimento do PJe (ex.: "Num. 2136521370", "Documento id 2136521370",
+# "(ID 2136521370)") — números longos sem formatação que não são telefone.
+REGEX_DOC_ID = re.compile(
+    r"\b(?:Num(?:ero|\.)?s?|Documento\s+ids?|IDs?|Id\.?s?)\s*[:\.\-]?\s*"
+    r"(\d{6,}(?:\s*(?:,|/|e|ou)\s*\d{6,})*)\b",
+    re.IGNORECASE,
+)
+
 AUTO_REGEX: dict[str, re.Pattern] = {
     "CPF": re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}\-?\d{2}(?!\d)"),
     "CNPJ": re.compile(r"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}\-?\d{2}(?!\d)"),
@@ -628,6 +636,10 @@ def coletar(
 
     if classes_auto:
         spans_cnj = [(m.start(), m.end()) for m in REGEX_CNJ.finditer(texto)]
+        spans_doc_id = [
+            (m.start(1), m.end(1)) for m in REGEX_DOC_ID.finditer(texto)
+        ]
+        spans_cep = [(m.start(), m.end()) for m in AUTO_REGEX["CEP"].finditer(texto)]
         for classe in sorted(classes_auto):
             rx = AUTO_REGEX.get(classe)
             if rx is None:
@@ -635,6 +647,14 @@ def coletar(
             for m in rx.finditer(texto):
                 if any(m.start() < f and i < m.end() for i, f in spans_cnj):
                     continue  # parte de um número de processo CNJ
+                if classe == "TELEFONE" and any(
+                    m.start() < f and i < m.end() for i, f in spans_doc_id
+                ):
+                    continue  # id de documento/movimento do PJe, não é telefone
+                if classe == "TELEFONE" and any(
+                    m.start() < f and i < m.end() for i, f in spans_cep
+                ):
+                    continue  # já é um CEP
                 ocorrencias.append(
                     Ocorrencia(
                         m.start(),
