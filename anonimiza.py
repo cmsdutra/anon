@@ -1172,6 +1172,14 @@ def cmd_historico(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gui(_args: argparse.Namespace) -> int:
+    try:
+        from anon.gui import executar_gui
+    except ImportError:
+        erro("PySide6 não instalado — instale com: pip install PySide6")
+    return executar_gui()
+
+
 def cmd_abrir_mapa(args: argparse.Namespace) -> int:
     caminho = Path(args.arquivo)
     if not caminho.exists():
@@ -1483,6 +1491,9 @@ def construir_parser() -> argparse.ArgumentParser:
     hi.add_argument("--banco", required=True, metavar="ARQUIVO.sqlite3")
     hi.add_argument("--limite", type=int, default=20)
     hi.set_defaults(func=cmd_historico)
+
+    g = sub.add_parser("gui", help="abre a interface gráfica desktop (PySide6)")
+    g.set_defaults(func=cmd_gui)
     return parser
 
 
@@ -1494,6 +1505,7 @@ def main(argv: list[str] | None = None) -> int:
         "reverter",
         "limpar-cache",
         "historico",
+        "gui",
         "-h",
         "--help",
     ):
