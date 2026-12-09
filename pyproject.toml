@@ -47,5 +47,8 @@ py-modules = ["anonimiza"]
 [tool.setuptools.packages.find]
 include = ["anon*"]
 
+[tool.setuptools.package-data]
+anon = ["assets/*.png", "assets/*.ico"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QIcon, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -131,12 +131,24 @@ class ListaArquivosDrop(QListWidget):
             self.addItem(texto)
 
 
+ICONE_PATH = Path(__file__).resolve().parents[1] / "assets" / "icon.png"
+
+
+def _carregar_icone() -> QIcon:
+    if ICONE_PATH.is_file():
+        return QIcon(str(ICONE_PATH))
+    return QIcon()
+
+
 class JanelaPrincipal(QMainWindow):
     """Janela principal do Anonimizador Judicial (100% offline)."""
 
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(f"anon v{__version__} — Anonimizador Judicial")
+        icone = _carregar_icone()
+        if not icone.isNull():
+            self.setWindowIcon(icone)
         self.resize(1160, 760)
 
         self.pool = QThreadPool.globalInstance()
@@ -732,6 +744,9 @@ class JanelaPrincipal(QMainWindow):
 
 def executar() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
+    icone = _carregar_icone()
+    if not icone.isNull():
+        app.setWindowIcon(icone)
     janela = JanelaPrincipal()
     janela.show()
     return app.exec()
