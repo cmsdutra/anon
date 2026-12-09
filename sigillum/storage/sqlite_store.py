@@ -13,7 +13,7 @@ from pathlib import Path
 from sigillum.storage.crypto import cifrar_bytes, decifrar_bytes
 
 SCHEMA_VERSAO = 1
-MAGICO_CACHE = b"ANONCAC1"
+MAGICO_CACHE = b"SIGLCAC1"
 
 
 def hash_arquivo(caminho: Path) -> str:
@@ -36,7 +36,7 @@ class RegistroHistorico:
     run_id: int
     criado_em: float
     motor: str
-    versao_anon: str
+    versao_sigillum: str
     total_arquivos: int
     total_substituicoes: int
     cache_hits: int
@@ -108,7 +108,7 @@ class StorageDB:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 criado_em REAL NOT NULL,
                 motor TEXT NOT NULL,
-                versao_anon TEXT NOT NULL,
+                versao_sigillum TEXT NOT NULL,
                 escopo TEXT NOT NULL
             );
 
@@ -324,17 +324,17 @@ class StorageDB:
         self,
         *,
         motor: str,
-        versao_anon: str,
+        versao_sigillum: str,
         escopo: str,
         arquivos: list[dict],
     ) -> int:
         with self._conn:
             cur = self._conn.execute(
                 """
-                INSERT INTO audit_runs (criado_em, motor, versao_anon, escopo)
+                INSERT INTO audit_runs (criado_em, motor, versao_sigillum, escopo)
                 VALUES (?, ?, ?, ?)
                 """,
-                (time.time(), motor, versao_anon, escopo),
+                (time.time(), motor, versao_sigillum, escopo),
             )
             run_id = int(cur.lastrowid)
             for item in arquivos:
@@ -360,7 +360,7 @@ class StorageDB:
     def listar_historico(self, limite: int = 20) -> list[RegistroHistorico]:
         rows = self._conn.execute(
             """
-            SELECT r.id, r.criado_em, r.motor, r.versao_anon,
+            SELECT r.id, r.criado_em, r.motor, r.versao_sigillum,
                    COUNT(f.id) AS total_arquivos,
                    COALESCE(SUM(f.cache_hit), 0) AS cache_hits
             FROM audit_runs r
@@ -387,7 +387,7 @@ class StorageDB:
                     run_id=run_id,
                     criado_em=float(row["criado_em"]),
                     motor=str(row["motor"]),
-                    versao_anon=str(row["versao_anon"]),
+                    versao_sigillum=str(row["versao_sigillum"]),
                     total_arquivos=int(row["total_arquivos"]),
                     total_substituicoes=int(total_subs),
                     cache_hits=int(row["cache_hits"]),

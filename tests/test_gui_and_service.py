@@ -72,7 +72,7 @@ def test_servico_processar_lote_com_sqlite_e_progresso(tmp_path: Path):
     )
     assert progresso == [(1, 1, "peticao.txt")]
     assert len(rels) == 1
-    assert "[NOME_1]" in (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    assert "[NOME_1]" in (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert rels[0].cache_hit is False
 
     # Segunda execução no mesmo banco deve usar cache

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-MAGICO = b"ANONMAP1"
+MAGICO = b"SIGLMAP1"
 
 
 class ErroCriptografia(ValueError):

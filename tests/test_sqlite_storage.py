@@ -194,7 +194,7 @@ def test_cli_cache_memoria_historico_e_limpar_cache(tmp_path: Path):
         "--aplicar-revisao", str(revisao),
     )
     assert "[cache]" in proc2.stdout
-    texto2 = (saida2 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto2 = (saida2 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[EMAIL_1]" in texto2
     assert "123.456.789-00" in texto2
 
@@ -205,7 +205,7 @@ def test_cli_cache_memoria_historico_e_limpar_cache(tmp_path: Path):
         "--banco", str(banco),
     )
     assert "[cache]" in proc3.stdout
-    texto3 = (saida3 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto3 = (saida3 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[EMAIL_1]" in texto3
     assert "123.456.789-00" in texto3
 

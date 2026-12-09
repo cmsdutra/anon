@@ -339,7 +339,7 @@ def processar_lote(
         if store is not None:
             store.registrar_execucao(
                 motor=motor_nome,
-                versao_anon=__version__,
+                versao_sigillum=__version__,
                 escopo=escopo_memoria,
                 arquivos=[
                     {

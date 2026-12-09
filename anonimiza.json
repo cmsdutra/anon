@@ -15,5 +15,5 @@
   "limiar_fuzzy": 88,
   "min_chars_pagina": 30,
   "ocr_idioma": "por",
-  "sufixo_saida": ".anon.txt"
+  "sufixo_saida": ".sigillum.txt"
 }

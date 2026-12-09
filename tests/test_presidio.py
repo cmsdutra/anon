@@ -167,7 +167,7 @@ def test_cli_presidio_fluxo_revisao_e_aplicacao(tmp_path: Path):
         "--motor", "presidio",
         "--aplicar-revisao", str(revisao),
     )
-    texto_final = (saida2 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto_final = (saida2 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[CPF_1]" in texto_final
     assert "[CNPJ_1]" in texto_final
     assert "[EMAIL_1]" in texto_final
@@ -189,7 +189,7 @@ def test_cli_presidio_limiar_auto_anonimiza_alta_confianca(tmp_path: Path):
         "--motor", "presidio",
         "--presidio-limiar-auto", "0.85",
     )
-    texto_final = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto_final = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     # CPF validado (score 1.0) e e-mail (score 0.90) devem ser anonimizados automaticamente
     assert "[CPF_1]" in texto_final
     assert "[EMAIL_1]" in texto_final
@@ -212,7 +212,7 @@ def test_cli_motor_hibrido_com_entidade_explicita(tmp_path: Path):
         "--nome", "João Carlos da Silva Souza",
         "--presidio-limiar-auto", "0.90",
     )
-    texto_final = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto_final = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[NOME_1]" in texto_final
     assert "João Carlos da Silva Souza" not in texto_final
     assert "[CPF_1]" in texto_final

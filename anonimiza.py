@@ -110,7 +110,7 @@ EXIGIVEIS = {"saida", "mapa", "nome", "cpf", "cnpj", "rg", "endereco", "termo"}
 
 # Ajustáveis pelo arquivo de configuração em tempo de execução.
 OCR_IDIOMA = "por"
-SUFIXO_SAIDA = ".anon.txt"
+SUFIXO_SAIDA = ".sigillum.txt"
 
 
 # --------------------------------------------------------------------------
@@ -1110,7 +1110,7 @@ def cmd_anonimizar(args: argparse.Namespace) -> int:
         if store is not None:
             store.registrar_execucao(
                 motor=motor_nome,
-                versao_anon=__version__,
+                versao_sigillum=__version__,
                 escopo=escopo_memoria,
                 arquivos=[
                     {
@@ -1165,7 +1165,7 @@ def cmd_historico(args: argparse.Namespace) -> int:
     for reg in registros:
         quando = datetime.fromtimestamp(reg.criado_em).strftime("%Y-%m-%d %H:%M:%S")
         print(
-            f"#{reg.run_id}\t{quando}\tmotor={reg.motor}\tv={reg.versao_anon}\t"
+            f"#{reg.run_id}\t{quando}\tmotor={reg.motor}\tv={reg.versao_sigillum}\t"
             f"arquivos={reg.total_arquivos}\tsubstituicoes={reg.total_substituicoes}\t"
             f"cache_hits={reg.cache_hits}"
         )

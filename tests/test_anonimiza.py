@@ -177,7 +177,7 @@ def test_txt_ponta_a_ponta(doc_txt: Path, tmp_path: Path):
         "--endereco", "Rua das Flores, 100, apto 5",
         "--sem-auto",
     )
-    texto = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[NOME_1]" in texto
     assert "[CPF_1]" in texto
     assert "[ENDERECO_1]" in texto
@@ -190,7 +190,7 @@ def test_txt_ponta_a_ponta(doc_txt: Path, tmp_path: Path):
 def test_processo_cnj_e_preservado(doc_txt: Path, tmp_path: Path):
     saida = tmp_path / "out"
     rodar(str(doc_txt), "--saida", str(saida), "--nome", "João Carlos da Silva Souza", "--sem-auto")
-    texto = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "0001234-56.2024.8.26.0100" in texto
 
 
@@ -203,7 +203,7 @@ def test_ambiguidade_mantida_intacta(doc_txt: Path, tmp_path: Path):
         "--nome", "Maria Aparecida Souza",
         "--sem-auto",
     )
-    texto = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "\nSouza compareceu" in texto  # token ambíguo preservado
     assert "ambígua" in proc.stdout
 
@@ -212,7 +212,7 @@ def test_deteccao_automatica_sem_terminal_nao_anonimiza(doc_txt: Path, tmp_path:
     """Sem TTY, o checkpoint não pode ser respondido: o candidato fica intacto."""
     saida = tmp_path / "out"
     proc = rodar(str(doc_txt), "--saida", str(saida), "--nome", "Maria Aparecida Souza")
-    texto = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "joao.souza@exemplo.com.br" in texto
     assert "checkpoint" in proc.stderr
 
@@ -230,7 +230,7 @@ def test_fluxo_de_revisao_em_lote(doc_txt: Path, tmp_path: Path):
 
     saida2 = tmp_path / "out2"
     rodar(str(doc_txt), "--saida", str(saida2), "--aplicar-revisao", str(revisao))
-    texto = (saida2 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida2 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[CPF_1]" in texto and "[EMAIL_1]" in texto
     assert "123.456.789-00" not in texto
 
@@ -247,14 +247,14 @@ def test_nao_sobrescreve_sem_forcar(doc_txt: Path, tmp_path: Path):
 def test_docx(doc_docx: Path, tmp_path: Path):
     saida = tmp_path / "out"
     rodar(str(doc_docx), "--saida", str(saida), "--nome", "João Carlos da Silva Souza", "--sem-auto")
-    texto = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[NOME_1]" in texto and "SILVA SOUZA" not in texto.upper().replace("[NOME_1]", "")
 
 
 def test_pdf_nativo_com_marcador_de_pagina(doc_pdf: Path, tmp_path: Path):
     saida = tmp_path / "out"
     rodar(str(doc_pdf), "--saida", str(saida), "--nome", "João Carlos da Silva Souza", "--sem-auto")
-    texto = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "--- Página 1 ---" in texto and "--- Página 2 ---" in texto
     assert "[NOME_1]" in texto
 
@@ -268,7 +268,7 @@ def test_pdf_escaneado_passa_por_ocr(doc_pdf_escaneado: Path, tmp_path: Path):
         "--nome", "João Carlos da Silva Souza",
         "--sem-auto",
     )
-    texto = (saida / "escaneado.anon.txt").read_text(encoding="utf-8")
+    texto = (saida / "escaneado.sigillum.txt").read_text(encoding="utf-8")
     assert "páginas OCRizadas" in proc.stdout
     assert "[NOME_1]" in texto
 
@@ -343,7 +343,7 @@ def test_config_fornece_saida_e_entrada_padrao(doc_txt: Path, tmp_path: Path):
     )
     # entrada por caminho relativo, resolvida contra entrada_padrao; sem --saida
     rodar("peticao.txt", "--config", str(cfg), "--nome", "João Carlos da Silva Souza", "--sem-auto")
-    assert (saida / "peticao.anon.txt").exists()
+    assert (saida / "peticao.sigillum.txt").exists()
 
 
 def test_cli_vence_a_config(doc_txt: Path, tmp_path: Path):
@@ -353,7 +353,7 @@ def test_cli_vence_a_config(doc_txt: Path, tmp_path: Path):
         str(doc_txt), "--config", str(cfg), "--saida", str(escolhida),
         "--nome", "João Carlos da Silva Souza", "--sem-auto",
     )
-    assert (escolhida / "peticao.anon.txt").exists()
+    assert (escolhida / "peticao.sigillum.txt").exists()
     assert not (tmp_path / "config").exists()
 
 
@@ -389,14 +389,14 @@ def test_flags_booleanas_vindas_da_config(doc_txt: Path, tmp_path: Path):
     args = [str(doc_txt), "--config", str(cfg), "--nome", "João Carlos da Silva Souza"]
     rodar(*args)
     rodar(*args)  # forcar=True na config permite a segunda gravação
-    assert (saida / "peticao.anon.txt").exists()
+    assert (saida / "peticao.sigillum.txt").exists()
 
 
 def test_sufixo_de_saida_configuravel(doc_txt: Path, tmp_path: Path):
     saida = tmp_path / "out"
-    cfg = escrever_config(tmp_path, saida_padrao=str(saida), sufixo_saida="_anon.txt")
+    cfg = escrever_config(tmp_path, saida_padrao=str(saida), sufixo_saida="_sigillum.txt")
     rodar(str(doc_txt), "--config", str(cfg), "--nome", "João Carlos da Silva Souza", "--sem-auto")
-    assert (saida / "peticao_anon.txt").exists()
+    assert (saida / "peticao_sigillum.txt").exists()
 
 
 def test_config_rejeita_chave_desconhecida(doc_txt: Path, tmp_path: Path):
@@ -446,4 +446,4 @@ def test_config_com_bom_do_bloco_de_notas(doc_txt: Path, tmp_path: Path):
     cfg = tmp_path / "anonimiza.json"
     cfg.write_text(json.dumps({"saida_padrao": str(saida)}), encoding="utf-8-sig")
     rodar(str(doc_txt), "--config", str(cfg), "--nome", "João Carlos da Silva Souza", "--sem-auto")
-    assert (saida / "peticao.anon.txt").exists()
+    assert (saida / "peticao.sigillum.txt").exists()

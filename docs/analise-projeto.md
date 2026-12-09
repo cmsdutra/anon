@@ -12,7 +12,7 @@ O **sigillum** (anteriormente `anon` e `Anonimizador`) é uma ferramenta CLI loc
 
 ### Capacidades atuais
 - **Formatos de entrada:** `.txt`, `.md`, `.docx` (`python-docx`) e `.pdf` nativo ou escaneado (`PyMuPDF` + `pytesseract`/Tesseract OCR).
-- **Formato de saída:** texto plano (`.anon.txt`, configurável via `sufixo_saida`).
+- **Formato de saída:** texto plano (`.sigillum.txt`, configurável via `sufixo_saida`).
 - **Estratégias de anonimização:**
   - Entidades fornecidas explicitamente via CLI (`--nome`, `--cpf`, `--cnpj`, `--rg`, `--endereco`, `--termo`).
   - Geração de variantes de nomes (nome completo, abreviação por iniciais, primeiro + último nome, ignorando preposições; tokens isolados nunca são anonimizados automaticamente).

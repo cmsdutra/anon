@@ -48,7 +48,7 @@ Lote com pasta e subpastas:
 py -3 anonimiza.py C:\processos\0001234 --recursivo --saida C:\anonimizados --nome "..."
 ```
 
-Saída: `<nome-original>.anon.txt` na pasta de `--saida`. Nunca sobrescreve sem
+Saída: `<nome-original>.sigillum.txt` na pasta de `--saida`. Nunca sobrescreve sem
 `--forcar`.
 
 ### Opções
@@ -88,7 +88,7 @@ de comando sempre vence: a configuração só preenche o que você não digitou.
   "obrigatorias": ["saida", "mapa"],
   "recursivo": true,
   "classes_auto": ["CPF", "CNPJ", "EMAIL"],
-  "sufixo_saida": ".anon.txt"
+  "sufixo_saida": ".sigillum.txt"
 }
 ```
 
@@ -104,7 +104,7 @@ de comando sempre vence: a configuração só preenche o que você não digitou.
 | `min_chars_pagina` | inteiro | abaixo disso, a página de PDF é considerada sem texto e vai ao OCR |
 | `ocr_idioma` | texto | idioma passado ao Tesseract (padrão `por`) |
 | `tesseract_cmd` | texto | caminho do binário do Tesseract, se estiver em local incomum |
-| `sufixo_saida` | texto | sufixo do arquivo gerado (padrão `.anon.txt`) |
+| `sufixo_saida` | texto | sufixo do arquivo gerado (padrão `.sigillum.txt`) |
 | `motor` | texto | motor de detecção automática: `regex`, `presidio` ou `hibrido` |
 | `presidio_modelo` | texto | modelo spaCy PT para o Presidio (`auto` ou nome do pacote) |
 | `presidio_limiar_score` | número | score mínimo (0–1) do Presidio para propor detecção (padrão `0.5`) |
