@@ -21,6 +21,13 @@ from pathlib import Path
 from anon import __version__
 from anon.engines import DetectionEngine, MOTORES_DISPONIVEIS, RegexEngine, criar_motor
 from anon.engines.base import AUTO_REGEX, REGEX_CNJ, REGEX_DOC_ID
+from anon.reverter import (
+    MODOS_REVERSAO,
+    ResultadoReversao,
+    para_iniciais,
+    reverter_docx,
+    reverter_texto,
+)
 from anon.storage import (
     MAGICO,
     ErroCriptografia,
@@ -1175,6 +1182,70 @@ def cmd_abrir_mapa(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reverter(args: argparse.Namespace) -> int:
+    origem = Path(args.arquivo)
+    if not origem.is_file():
+        erro(f"arquivo não encontrado: {origem}")
+    sufixo = origem.suffix.lower()
+    if sufixo not in (".txt", ".md", ".docx"):
+        erro(f"formato não suportado para reversão: {sufixo} (aceitos: .txt, .md, .docx)")
+
+    caminho_mapa = Path(args.mapa)
+    if not caminho_mapa.exists():
+        erro(f"mapa não encontrado: {caminho_mapa}")
+
+    saida_dir = Path(args.saida)
+    saida_dir.mkdir(parents=True, exist_ok=True)
+    destino = saida_dir / f"{origem.stem}.revertido{sufixo}"
+    if destino.exists() and not args.forcar:
+        erro(f"{destino} já existe; use --forcar para sobrescrever")
+
+    classes_reverter: set[str] | None = None
+    if args.classes:
+        classes_reverter = {c.strip().upper() for c in args.classes if c.strip()}
+        desconhecidas = classes_reverter - set(CLASSES)
+        if desconhecidas:
+            erro(f"classe(s) desconhecida(s) em --classes: {', '.join(sorted(desconhecidas))}")
+
+    mapa = abrir_mapa(caminho_mapa)
+
+    if sufixo == ".docx":
+        try:
+            res = reverter_docx(
+                origem,
+                destino,
+                mapa.valores,
+                modo=args.modo,
+                classes_reverter=classes_reverter,
+            )
+        except RuntimeError as exc:
+            erro(str(exc))
+    else:
+        paginas = extrair_txt(origem)
+        res = reverter_texto(
+            paginas[0].texto,
+            mapa.valores,
+            modo=args.modo,
+            classes_reverter=classes_reverter,
+        )
+        destino.write_text(res.texto, encoding="utf-8")
+
+    total = sum(res.substituicoes.values())
+    classes_fmt = ", ".join(f"{c}={n}" for c, n in sorted(res.substituicoes.items()))
+    print(
+        f"Documento revertido ({args.modo}) gravado em {destino}: "
+        f"{total} substituição(ões) {('(' + classes_fmt + ')') if classes_fmt else ''}"
+    )
+    if res.mantidos:
+        print(f"  mantidos mascarados: {', '.join(res.mantidos)}")
+    if res.desconhecidos:
+        aviso(
+            "placeholders não encontrados no mapa (mantidos intactos): "
+            + ", ".join(res.desconhecidos)
+        )
+    return 0
+
+
 def localizar_config(args: argparse.Namespace) -> Path | None:
     if getattr(args, "sem_config", False):
         return None
@@ -1380,6 +1451,28 @@ def construir_parser() -> argparse.ArgumentParser:
     m.add_argument("arquivo")
     m.set_defaults(func=cmd_abrir_mapa)
 
+    rv = sub.add_parser(
+        "reverter",
+        help="reverte placeholders [CLASSE_N] apenas em um documento derivado (ex.: minuta)",
+    )
+    rv.add_argument("arquivo", help="documento derivado (.txt, .md ou .docx)")
+    rv.add_argument("--mapa", required=True, metavar="ARQUIVO.enc", help="mapa reverso cifrado")
+    rv.add_argument("--saida", required=True, metavar="PASTA", help="pasta de destino")
+    rv.add_argument(
+        "--modo",
+        choices=MODOS_REVERSAO,
+        default="completo",
+        help="completo (restaura dados originais) ou iniciais (ex.: J.M.S. para NOME)",
+    )
+    rv.add_argument(
+        "--classes",
+        nargs="+",
+        metavar="CLASSE",
+        help="restringe (em completo) ou adiciona (em iniciais) classes a reverter",
+    )
+    rv.add_argument("--forcar", action="store_true", help="sobrescreve saída existente")
+    rv.set_defaults(func=cmd_reverter)
+
     lc = sub.add_parser("limpar-cache", help="remove entradas expiradas ou todas do cache SQLite")
     lc.add_argument("--banco", required=True, metavar="ARQUIVO.sqlite3")
     lc.add_argument("--ttl-dias", type=int, default=30, metavar="DIAS")
@@ -1398,6 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] not in (
         "anonimizar",
         "abrir-mapa",
+        "reverter",
         "limpar-cache",
         "historico",
         "-h",
