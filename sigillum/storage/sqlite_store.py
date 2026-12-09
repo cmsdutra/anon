@@ -10,7 +10,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from anon.storage.crypto import cifrar_bytes, decifrar_bytes
+from sigillum.storage.crypto import cifrar_bytes, decifrar_bytes
 
 SCHEMA_VERSAO = 1
 MAGICO_CACHE = b"ANONCAC1"

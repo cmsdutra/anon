@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import anonimiza as an  # noqa: E402
-from anon.reverter import para_iniciais, reverter_docx, reverter_texto  # noqa: E402
+from sigillum.reverter import para_iniciais, reverter_docx, reverter_texto  # noqa: E402
 
 
 def test_para_iniciais_ignora_preposicoes():

@@ -36,9 +36,9 @@ from PySide6.QtWidgets import (
 )
 
 import anonimiza as an
-from anon import __version__
-from anon.engines import MOTORES_DISPONIVEIS
-from anon.service import (
+from sigillum import __version__
+from sigillum.engines import MOTORES_DISPONIVEIS
+from sigillum.service import (
     AnaliseTexto,
     EntidadesExplicitas,
     abrir_mapa_com_senha,
@@ -145,7 +145,7 @@ class JanelaPrincipal(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"anon v{__version__} — Anonimizador Judicial")
+        self.setWindowTitle(f"sigillum v{__version__} — Anonimizador Judicial")
         icone = _carregar_icone()
         if not icone.isNull():
             self.setWindowIcon(icone)

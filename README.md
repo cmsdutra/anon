@@ -195,7 +195,7 @@ Para abrir a interface gráfica desktop (modo texto rápido colar/copiar para o 
 python3 anonimiza.py gui      # Linux / macOS
 py -3 anonimiza.py gui        # Windows
 # ou
-python3 -m anon.gui
+python3 -m sigillum.gui
 ```
 
 ### Dependências de sistema da GUI

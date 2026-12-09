@@ -1,13 +1,13 @@
 """Camada de persistência local (SQLite + criptografia AES-GCM)."""
 
-from anon.storage.crypto import (
+from sigillum.storage.crypto import (
     MAGICO,
     ErroCriptografia,
     cifrar_bytes,
     decifrar_bytes,
     derivar_chave,
 )
-from anon.storage.sqlite_store import (
+from sigillum.storage.sqlite_store import (
     SCHEMA_VERSAO,
     RegistroHistorico,
     StorageDB,

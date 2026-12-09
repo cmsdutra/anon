@@ -18,17 +18,17 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from anon import __version__
-from anon.engines import DetectionEngine, MOTORES_DISPONIVEIS, RegexEngine, criar_motor
-from anon.engines.base import AUTO_REGEX, REGEX_CNJ, REGEX_DOC_ID
-from anon.reverter import (
+from sigillum import __version__
+from sigillum.engines import DetectionEngine, MOTORES_DISPONIVEIS, RegexEngine, criar_motor
+from sigillum.engines.base import AUTO_REGEX, REGEX_CNJ, REGEX_DOC_ID
+from sigillum.reverter import (
     MODOS_REVERSAO,
     ResultadoReversao,
     para_iniciais,
     reverter_docx,
     reverter_texto,
 )
-from anon.storage import (
+from sigillum.storage import (
     MAGICO,
     ErroCriptografia,
     StorageDB,
@@ -357,7 +357,7 @@ def marcar_ambiguidades(entidades: list[Entidade]) -> dict[str, list[Entidade]]:
 
 
 # --------------------------------------------------------------------------
-# Detecção automática de padrões estruturados (importados de anon.engines.base)
+# Detecção automática de padrões estruturados (importados de sigillum.engines.base)
 # --------------------------------------------------------------------------
 # REGEX_CNJ, REGEX_DOC_ID e AUTO_REGEX são reexportados no topo do módulo
 # para manter compatibilidade com importações diretas.
@@ -1174,7 +1174,7 @@ def cmd_historico(args: argparse.Namespace) -> int:
 
 def cmd_gui(_args: argparse.Namespace) -> int:
     try:
-        from anon.gui import executar_gui
+        from sigillum.gui import executar_gui
     except ImportError:
         erro("PySide6 não instalado — instale com: pip install PySide6")
     return executar_gui()

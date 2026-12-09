@@ -11,8 +11,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from anon.engines import MOTORES_DISPONIVEIS, RegexEngine, criar_motor  # noqa: E402
-from anon.engines.base import validar_cnpj, validar_cpf  # noqa: E402
+from sigillum.engines import MOTORES_DISPONIVEIS, RegexEngine, criar_motor  # noqa: E402
+from sigillum.engines.base import validar_cnpj, validar_cpf  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 SCRIPT = RAIZ / "anonimiza.py"
@@ -20,7 +20,7 @@ SCRIPT = RAIZ / "anonimiza.py"
 
 def _presidio_disponivel() -> bool:
     try:
-        from anon.engines.presidio_engine import resolver_modelo_spacy
+        from sigillum.engines.presidio_engine import resolver_modelo_spacy
 
         resolver_modelo_spacy("auto")
         return True

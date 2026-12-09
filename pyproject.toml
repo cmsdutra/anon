@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "anon"
+name = "sigillum"
 version = "0.2.0"
 description = "Anonimizador offline de dados pessoais em documentos judiciais brasileiros (CLI + Presidio + SQLite + GUI PySide6)."
 readme = "README.md"
@@ -38,17 +38,17 @@ all = [
 ]
 
 [project.scripts]
-anon = "anonimiza:main"
-anon-gui = "anon.gui:executar_gui"
+sigillum = "anonimiza:main"
+sigillum-gui = "sigillum.gui:executar_gui"
 
 [tool.setuptools]
 py-modules = ["anonimiza"]
 
 [tool.setuptools.packages.find]
-include = ["anon*"]
+include = ["sigillum*"]
 
 [tool.setuptools.package-data]
-anon = ["assets/*.png", "assets/*.ico"]
+sigillum = ["assets/*.png", "assets/*.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

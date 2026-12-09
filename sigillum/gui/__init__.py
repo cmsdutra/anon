@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def executar_gui() -> int:
-    from anon.gui.app import executar
+    from sigillum.gui.app import executar
 
     return executar()
 

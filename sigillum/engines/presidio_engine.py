@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from anon.engines.base import DetectionResult, sobrepoe, spans_excluidos
+from sigillum.engines.base import DetectionResult, sobrepoe, spans_excluidos
 
 # Ordem de preferência para resolução automática de modelo spaCy em português
 MODELOS_SPACY_PT: tuple[str, ...] = (
@@ -11,7 +11,7 @@ MODELOS_SPACY_PT: tuple[str, ...] = (
     "pt_core_news_sm",
 )
 
-# Mapeamento entidade Presidio -> classe interna do anon
+# Mapeamento entidade Presidio -> classe interna do sigillum
 PRESIDIO_PARA_CLASSE: dict[str, str] = {
     "PERSON": "NOME",
     "LOCATION": "ENDERECO",
@@ -96,7 +96,7 @@ class PresidioEngine:
             OperatorConfig,
             RecognizerResult,
         ) = _importar_presidio()
-        from anon.engines.br_recognizers import construir_recognizers_br
+        from sigillum.engines.br_recognizers import construir_recognizers_br
 
         self.modelo = resolver_modelo_spacy(modelo)
         self.limiar_score = float(limiar_score)

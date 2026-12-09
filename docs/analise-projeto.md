@@ -89,7 +89,7 @@ A evolução proposta envolve quatro pilares:
 > **Sim — o uso integral de Python é a escolha mais adequada e pragmática para o projeto.**
 
 **Condições arquiteturais recomendadas para que Python integral escale bem:**
-1. **Modularizar o código** separando claramente o núcleo (`src/anon/core/`), persistência (`src/anon/storage/`), motores de detecção (`src/anon/engines/`), CLI (`src/anon/cli/`) e GUI (`src/anon/gui/`).
+1. **Modularizar o código** separando claramente o núcleo (`src/sigillum/core/`), persistência (`src/sigillum/storage/`), motores de detecção (`src/sigillum/engines/`), CLI (`src/sigillum/cli/`) e GUI (`src/sigillum/gui/`).
 2. **Eliminar I/O direto e estado global do núcleo**, usando objetos de configuração imutáveis, exceções tipadas e callbacks/eventos de progresso.
 3. **Executar OCR e Presidio fora da thread da UI** (`concurrent.futures` / `QThreadPool`) e usar cache SQLite por hash de documento/página para evitar retrabalho.
 4. **Adotar empacotamento moderno** (`pyproject.toml`, `src/` layout, versionamento SemVer a partir de `0.1.0` / `0.2.0` e distribuição via PyInstaller/Nuitka quando a GUI estiver estável).
@@ -104,7 +104,7 @@ A evolução proposta envolve quatro pilares:
 - **`feat/<nome>` / `fix/<nome>`**: branches curtas criadas a partir de `develop` vinculadas às issues.
 
 ### 4.2 Sequência sugerida de entregas
-1. **Fundação (`v0.2.0`)**: refatoração modular (`src/anon`), `pyproject.toml`, correção do isolamento de testes com `anonimiza.json`, `.gitignore` e atualização do `README.md`.
+1. **Fundação (`v0.2.0`)**: refatoração modular (`src/sigillum`), `pyproject.toml`, correção do isolamento de testes com `anonimiza.json`, `.gitignore` e atualização do `README.md`.
 2. **Motor Presidio (Issue #1)**: integração do `presidio-analyzer`/`presidio-anonymizer` com suporte a português (`pt_core_news_lg`) e reconhecedores brasileiros customizados (CPF/CNPJ com dígito verificador, OAB, RG, exclusão CNJ/PJe), preservando o motor atual como fallback/complemento.
 3. **Cache e Memória em SQLite (Issue #2)**: banco SQLite local para cache de extração/OCR por hash SHA-256, memória persistente de decisões/revisões, listas de termos (allowlist/denylist) e evolução do mapa reverso cifrado.
 4. **Interface Gráfica (Issue #3)**: aplicação desktop em Python (`PySide6` ou `pywebview`) com seleção de arquivos/pastas, barra de progresso assíncrona, painel visual de revisão de entidades detectadas e gerenciamento seguro do mapa reverso.
