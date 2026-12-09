@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anon"
+version = "0.2.0"
+description = "Anonimizador offline de dados pessoais em documentos judiciais brasileiros (CLI + Presidio + SQLite + GUI PySide6)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "PyMuPDF>=1.24",
+    "python-docx>=1.1",
+    "pytesseract>=0.3.10",
+    "Pillow>=10.0",
+    "cryptography>=42.0",
+    "rapidfuzz>=3.0",
+]
+
+[project.optional-dependencies]
+presidio = [
+    "presidio-analyzer>=2.2.350",
+    "presidio-anonymizer>=2.2.350",
+    "spacy>=3.7",
+]
+gui = [
+    "PySide6>=6.6",
+]
+dev = [
+    "pytest>=8.0",
+]
+all = [
+    "presidio-analyzer>=2.2.350",
+    "presidio-anonymizer>=2.2.350",
+    "spacy>=3.7",
+    "PySide6>=6.6",
+    "pytest>=8.0",
+]
+
+[project.scripts]
+anon = "anonimiza:main"
+anon-gui = "anon.gui:executar_gui"
+
+[tool.setuptools]
+py-modules = ["anonimiza"]
+
+[tool.setuptools.packages.find]
+include = ["anon*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
