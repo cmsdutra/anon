@@ -187,6 +187,16 @@ que fica no histórico do shell.
 **Senha perdida = mapa irrecuperável.** O `mapa.enc` é o arquivo mais sensível
 do fluxo: ele contém todos os dados pessoais.
 
+## Interface Gráfica (GUI)
+
+Para abrir a interface gráfica desktop (modo texto rápido colar/copiar para o PJe, revisão visual, lote de arquivos e reversão de minutas):
+
+```bash
+python3 anonimiza.py gui
+# ou
+python3 -m anon.gui
+```
+
 ## Testes
 
 ```bash
