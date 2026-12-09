@@ -192,10 +192,24 @@ do fluxo: ele contém todos os dados pessoais.
 Para abrir a interface gráfica desktop (modo texto rápido colar/copiar para o PJe, revisão visual, lote de arquivos e reversão de minutas):
 
 ```bash
-python3 anonimiza.py gui
+python3 anonimiza.py gui      # Linux / macOS
+py -3 anonimiza.py gui        # Windows
 # ou
 python3 -m anon.gui
 ```
+
+### Dependências de sistema da GUI
+
+- **Windows:** o pacote `PySide6` já inclui todas as DLLs do Qt6 — **não exige instalação extra** de bibliotecas gráficas (apenas o *Microsoft Visual C++ Redistributable 2015–2022*, geralmente já presente no sistema).
+- **Debian/Ubuntu (X11):** o Qt 6.5+ exige `libxcb-cursor0` para o plugin `xcb`:
+  ```bash
+  sudo apt update && sudo apt install -y libxcb-cursor0
+  ```
+- **Fedora (X11):**
+  ```bash
+  sudo dnf install xcb-util-cursor
+  ```
+- **macOS:** o `PySide6` usa o backend nativo Cocoa sem dependências extras.
 
 ## Testes
 
