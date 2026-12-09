@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -56,6 +57,7 @@ def rodar(*argumentos: str, esperar_ok: bool = True):
         text=True,
         encoding="utf-8",
         errors="replace",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
     if esperar_ok:
         assert proc.returncode == 0, proc.stdout + proc.stderr
