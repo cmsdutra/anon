@@ -1,4 +1,4 @@
-# Anonimizador de documentos judiciais
+# sigillum — Anonimizador de documentos judiciais
 
 Anonimiza dados pessoais em petições, decisões e demais documentos, por linha de
 comando, **sem passar por agente de IA**. Lê `.txt`, `.md`, `.docx` e PDF (nativo
@@ -9,8 +9,8 @@ ou escaneado, via OCR) e grava sempre `.txt`.
 Clone o repositório:
 
 ```bash
-git clone https://github.com/cmsdutra/anon.git
-cd anon
+git clone https://github.com/cmsdutra/sigillum.git
+cd sigillum
 ```
 
 Instale as dependências:

@@ -8,6 +8,7 @@ Todas as mudanças notáveis deste projeto são documentadas neste arquivo, segu
 - Ícone oficial do aplicativo (`anon/assets/icon.png` 512×512 transparente e `anon/assets/icon.ico` multi-resolução para Windows), integrado à janela e à barra de tarefas da interface gráfica PySide6.
 
 ### Documentação
+- Repositório renomeado de `cmsdutra/anon` para `cmsdutra/sigillum`; URL de clone e documentação atualizadas.
 - Documentados os requisitos de sistema da interface gráfica (`PySide6`) em `README.md`, incluindo `libxcb-cursor0` (Debian/Ubuntu X11), `xcb-util-cursor` (Fedora X11) e funcionamento nativo no Windows e macOS.
 
 ## [0.2.0] - 2026-12-09

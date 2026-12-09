@@ -1,14 +1,14 @@
-# Análise da Situação Atual do Projeto (`anon`)
+# Análise da Situação Atual do Projeto (`sigillum`)
 
 > **Data da análise:** 2026-12-09  
 > **Branch de trabalho:** `develop` (criada a partir de `main` no commit `dc80365`)  
-> **Repositório:** `cmsdutra/anon`
+> **Repositório:** `cmsdutra/sigillum`
 
 ---
 
 ## 1. Visão Geral e Propósito
 
-O **anon** (anteriormente `Anonimizador`) é uma ferramenta CLI local para anonimização de dados pessoais em documentos judiciais brasileiros (petições, decisões e peças processuais), operando **100% offline e sem envio de dados a agentes externos de IA**.
+O **sigillum** (anteriormente `anon` e `Anonimizador`) é uma ferramenta CLI local para anonimização de dados pessoais em documentos judiciais brasileiros (petições, decisões e peças processuais), operando **100% offline e sem envio de dados a agentes externos de IA**.
 
 ### Capacidades atuais
 - **Formatos de entrada:** `.txt`, `.md`, `.docx` (`python-docx`) e `.pdf` nativo ou escaneado (`PyMuPDF` + `pytesseract`/Tesseract OCR).
@@ -33,7 +33,7 @@ O **anon** (anteriormente `Anonimizador`) é uma ferramenta CLI local para anoni
 Atualmente o repositório possui uma estrutura mínima:
 
 ```text
-anon/
+sigillum/
 ├── anonimiza.py          # Script monolítico (1.173 linhas)
 ├── anonimiza.json        # Configuração padrão com caminhos estilo Windows
 ├── requirements.txt      # Dependências soltas sem pinagem exata
