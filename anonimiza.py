@@ -15,10 +15,21 @@ import re
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
+from anon import __version__
 from anon.engines import DetectionEngine, MOTORES_DISPONIVEIS, RegexEngine, criar_motor
 from anon.engines.base import AUTO_REGEX, REGEX_CNJ, REGEX_DOC_ID
+from anon.storage import (
+    MAGICO,
+    ErroCriptografia,
+    StorageDB,
+    cifrar_bytes,
+    decifrar_bytes,
+    derivar_chave,
+    hash_arquivo,
+)
 
 # --------------------------------------------------------------------------
 # Dependências opcionais (carregadas sob demanda para não exigir tudo sempre)
@@ -80,6 +91,10 @@ CHAVES_CONFIG: dict[str, type | tuple[type, ...]] = {
     "presidio_modelo": str,
     "presidio_limiar_score": (int, float),
     "presidio_limiar_auto": (int, float),
+    "banco_sqlite": str,
+    "cache_ttl_dias": int,
+    "sem_cache": bool,
+    "escopo_memoria": str,
     "_comentario": str,
 }
 
@@ -479,8 +494,6 @@ def montar_texto(paginas: list[Pagina]) -> tuple[str, list[tuple[int, int, bool]
 # Mapa reverso cifrado
 # --------------------------------------------------------------------------
 
-MAGICO = b"ANONMAP1"
-
 
 class Mapa:
     """Guarda a correspondência máscara ↔ valor original, opcionalmente em disco."""
@@ -529,32 +542,18 @@ class Mapa:
 
 
 def _derivar_chave(senha: str, sal: bytes) -> bytes:
-    from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-
-    kdf = Scrypt(salt=sal, length=32, n=2**14, r=8, p=1)
-    return kdf.derive(senha.encode("utf-8"))
+    return derivar_chave(senha, sal)
 
 
 def cifrar(dados: bytes, senha: str) -> bytes:
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-    sal = os.urandom(16)
-    nonce = os.urandom(12)
-    chave = _derivar_chave(senha, sal)
-    return MAGICO + sal + nonce + AESGCM(chave).encrypt(nonce, dados, MAGICO)
+    return cifrar_bytes(dados, senha, magico=MAGICO)
 
 
 def decifrar(blob: bytes, senha: str) -> bytes:
-    from cryptography.exceptions import InvalidTag
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-    if not blob.startswith(MAGICO):
-        erro("arquivo de mapa em formato desconhecido")
-    sal, nonce, ct = blob[8:24], blob[24:36], blob[36:]
     try:
-        return AESGCM(_derivar_chave(senha, sal)).decrypt(nonce, ct, MAGICO)
-    except InvalidTag:
-        erro("senha incorreta (ou arquivo corrompido)")
+        return decifrar_bytes(blob, senha, magico=MAGICO)
+    except ErroCriptografia as exc:
+        erro(str(exc))
 
 
 def abrir_mapa(caminho: Path) -> Mapa:
@@ -751,6 +750,50 @@ class Relatorio:
     recusados: list[str] = field(default_factory=list)
     ambiguas: list[str] = field(default_factory=list)
     paginas_ocr: list[int] = field(default_factory=list)
+    cache_hit: bool = False
+    file_hash: str = ""
+
+
+def _extrair_com_cache(
+    caminho: Path,
+    usar_ocr: bool,
+    store: StorageDB | None,
+    *,
+    usar_cache: bool = True,
+    ttl_dias: int = 30,
+    senha: str | None = None,
+) -> tuple[list[Pagina], bool, str]:
+    fhash = hash_arquivo(caminho) if store is not None else ""
+    if store is not None and usar_cache:
+        cached = store.obter_extracao(
+            fhash,
+            usar_ocr=usar_ocr,
+            ocr_idioma=OCR_IDIOMA,
+            min_chars_pagina=MIN_CHARS_PAGINA,
+            ttl_dias=ttl_dias,
+            senha=senha,
+        )
+        if cached is not None:
+            paginas = [
+                Pagina(int(p["numero"]), str(p["texto"]), bool(p.get("ocr", False)))
+                for p in cached
+            ]
+            return paginas, True, fhash
+
+    paginas = extrair(caminho, usar_ocr=usar_ocr)
+    if store is not None and usar_cache:
+        store.salvar_extracao(
+            fhash,
+            [
+                {"numero": p.numero, "texto": p.texto, "ocr": p.ocr}
+                for p in paginas
+            ],
+            usar_ocr=usar_ocr,
+            ocr_idioma=OCR_IDIOMA,
+            min_chars_pagina=MIN_CHARS_PAGINA,
+            senha=senha,
+        )
+    return paginas, False, fhash
 
 
 def processar(
@@ -761,10 +804,22 @@ def processar(
     args: argparse.Namespace,
     decisoes: dict[tuple[str, str], bool],
     motor: DetectionEngine | None = None,
+    store: StorageDB | None = None,
 ) -> tuple[str, Relatorio, list[dict]]:
-    paginas = extrair(caminho, usar_ocr=not args.sem_ocr)
+    usar_cache = not getattr(args, "sem_cache", False)
+    ttl_dias = int(getattr(args, "cache_ttl_dias", 30))
+    escopo = str(getattr(args, "escopo_memoria", "global") or "global")
+
+    paginas, cache_hit, fhash = _extrair_com_cache(
+        caminho,
+        usar_ocr=not args.sem_ocr,
+        store=store,
+        usar_cache=usar_cache,
+        ttl_dias=ttl_dias,
+        senha=mapa.senha,
+    )
     texto, intervalos = montar_texto(paginas)
-    relatorio = Relatorio(str(caminho))
+    relatorio = Relatorio(str(caminho), cache_hit=cache_hit, file_hash=fhash)
     relatorio.paginas_ocr = [p.numero for p in paginas if p.ocr]
 
     classes_auto = set() if args.sem_auto else set(args.classes_auto or CLASSES)
@@ -789,6 +844,11 @@ def processar(
     for (classe, chave), itens in sorted(grupos.items()):
         if (classe, chave) in decisoes:
             continue
+        if store is not None and args.revisao is None:
+            memorizada = store.buscar_decisao(classe, chave, escopo=escopo)
+            if memorizada is not None:
+                decisoes[(classe, chave)] = memorizada
+                continue
         exemplo = itens[0]
         rotulo = f"{classe} «{exemplo.texto}» — {len(itens)} ocorrência(s) — {exemplo.rotulo}"
         if args.revisao is not None:
@@ -806,7 +866,10 @@ def processar(
             )
             decisoes[(classe, chave)] = False  # sem decisão ainda: não aplica agora
         elif interativo():
-            decisoes[(classe, chave)] = perguntar(f"  {rotulo} — anonimizar?")
+            escolha = perguntar(f"  {rotulo} — anonimizar?")
+            decisoes[(classe, chave)] = escolha
+            if store is not None:
+                store.salvar_decisao(classe, chave, escolha, escopo=escopo)
         else:
             aviso(f"sem terminal para o checkpoint; ignorado: {rotulo}")
             decisoes[(classe, chave)] = False
@@ -967,68 +1030,138 @@ def cmd_anonimizar(args: argparse.Namespace) -> int:
     else:
         mapa = Mapa()
 
-    decisoes: dict[tuple[str, str], bool] = {}
-    if args.aplicar_revisao:
-        for item in json.loads(
-            Path(args.aplicar_revisao).read_text(encoding="utf-8-sig")
-        ):
-            decisoes[(item["classe"], item["chave"])] = bool(item.get("anonimizar"))
+    banco_caminho = getattr(args, "banco", None)
+    store = StorageDB(banco_caminho) if banco_caminho else None
+    escopo_memoria = str(getattr(args, "escopo_memoria", "global") or "global")
 
-    motor_nome = getattr(args, "motor", None) or "regex"
-    if not args.sem_auto and motor_nome != "regex":
-        try:
-            motor = criar_motor(
-                motor_nome,
-                modelo_presidio=getattr(args, "presidio_modelo", None),
-                limiar_score=getattr(args, "presidio_limiar_score", 0.5),
+    try:
+        decisoes: dict[tuple[str, str], bool] = {}
+        if args.aplicar_revisao:
+            for item in json.loads(
+                Path(args.aplicar_revisao).read_text(encoding="utf-8-sig")
+            ):
+                decisao = bool(item.get("anonimizar"))
+                decisoes[(item["classe"], item["chave"])] = decisao
+                if store is not None:
+                    store.salvar_decisao(
+                        item["classe"], item["chave"], decisao, escopo=escopo_memoria
+                    )
+
+        motor_nome = getattr(args, "motor", None) or "regex"
+        if not args.sem_auto and motor_nome != "regex":
+            try:
+                motor = criar_motor(
+                    motor_nome,
+                    modelo_presidio=getattr(args, "presidio_modelo", None),
+                    limiar_score=getattr(args, "presidio_limiar_score", 0.5),
+                )
+            except (RuntimeError, ValueError) as exc:
+                erro(str(exc))
+        else:
+            motor = RegexEngine()
+
+        revisao_total: list[dict] = []
+        relatorios: list[Relatorio] = []
+        resultados: list[tuple[Path, str]] = []
+
+        for arquivo in arquivos:
+            print(f"\n» {arquivo}")
+            destino = saida_dir / (arquivo.stem + SUFIXO_SAIDA)
+            if destino.exists() and not args.forcar:
+                erro(f"{destino} já existe; use --forcar para sobrescrever")
+            texto, relatorio, revisao = processar(
+                arquivo,
+                entidades,
+                ambiguos,
+                mapa,
+                args,
+                decisoes,
+                motor=motor,
+                store=store,
             )
-        except (RuntimeError, ValueError) as exc:
-            erro(str(exc))
-    else:
-        motor = RegexEngine()
+            revisao_total += revisao
+            relatorios.append(relatorio)
+            resultados.append((destino, texto))
 
-    revisao_total: list[dict] = []
-    relatorios: list[Relatorio] = []
-    resultados: list[tuple[Path, str]] = []
+        if args.revisao is not None:
+            Path(args.revisao).write_text(
+                json.dumps(revisao_total, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            print(
+                f"\nRevisão gravada em {args.revisao} ({len(revisao_total)} candidato(s)). "
+                f"Edite o campo \"anonimizar\" e rode de novo com "
+                f"--aplicar-revisao {args.revisao}."
+            )
 
-    for arquivo in arquivos:
-        print(f"\n» {arquivo}")
-        destino = saida_dir / (arquivo.stem + SUFIXO_SAIDA)
-        if destino.exists() and not args.forcar:
-            erro(f"{destino} já existe; use --forcar para sobrescrever")
-        texto, relatorio, revisao = processar(
-            arquivo, entidades, ambiguos, mapa, args, decisoes, motor=motor
-        )
-        revisao_total += revisao
-        relatorios.append(relatorio)
-        resultados.append((destino, texto))
+        for destino, texto in resultados:
+            destino.write_text(texto, encoding="utf-8")
 
-    if args.revisao is not None:
-        Path(args.revisao).write_text(
-            json.dumps(revisao_total, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        print(
-            f"\nRevisão gravada em {args.revisao} ({len(revisao_total)} candidato(s)). "
-            f"Edite o campo \"anonimizar\" e rode de novo com "
-            f"--aplicar-revisao {args.revisao}."
-        )
+        mapa.gravar()
+        if mapa.caminho:
+            print(f"\nMapa reverso cifrado gravado em {mapa.caminho} — arquivo SIGILOSO.")
 
-    for destino, texto in resultados:
-        destino.write_text(texto, encoding="utf-8")
-
-    mapa.gravar()
-    if mapa.caminho:
-        print(f"\nMapa reverso cifrado gravado em {mapa.caminho} — arquivo SIGILOSO.")
+        if store is not None:
+            store.registrar_execucao(
+                motor=motor_nome,
+                versao_anon=__version__,
+                escopo=escopo_memoria,
+                arquivos=[
+                    {
+                        "file_hash": rel.file_hash,
+                        "arquivo_nome": Path(rel.arquivo).name,
+                        "substituicoes": rel.substituicoes,
+                        "paginas_ocr": rel.paginas_ocr,
+                        "cache_hit": rel.cache_hit,
+                    }
+                    for rel in relatorios
+                ],
+            )
+    finally:
+        if store is not None:
+            store.fechar()
 
     print("\n=== Relatório ===")
     for rel in relatorios:
         total = sum(rel.substituicoes.values())
         classes = ", ".join(f"{c}={n}" for c, n in sorted(rel.substituicoes.items()))
-        print(f"\n{rel.arquivo}: {total} substituição(ões) {('(' + classes + ')') if classes else ''}")
+        nota_cache = " [cache]" if rel.cache_hit else ""
+        print(
+            f"\n{rel.arquivo}: {total} substituição(ões) "
+            f"{('(' + classes + ')') if classes else ''}{nota_cache}"
+        )
         if rel.paginas_ocr:
             print(f"  páginas OCRizadas: {', '.join(map(str, rel.paginas_ocr))}")
         for amb in rel.ambiguas:
             print(f"  ambígua, mantida intacta — {amb}")
+    return 0
+
+
+def cmd_limpar_cache(args: argparse.Namespace) -> int:
+    caminho = Path(args.banco)
+    if not caminho.exists():
+        erro(f"banco SQLite não encontrado: {caminho}")
+    with StorageDB(caminho) as store:
+        removidas = store.limpar_cache(ttl_dias=args.ttl_dias, tudo=args.tudo)
+    print(f"Cache limpo em {caminho}: {removidas} entrada(s) removida(s).")
+    return 0
+
+
+def cmd_historico(args: argparse.Namespace) -> int:
+    caminho = Path(args.banco)
+    if not caminho.exists():
+        erro(f"banco SQLite não encontrado: {caminho}")
+    with StorageDB(caminho) as store:
+        registros = store.listar_historico(limite=args.limite)
+    if not registros:
+        print("Nenhuma execução registrada no histórico.")
+        return 0
+    for reg in registros:
+        quando = datetime.fromtimestamp(reg.criado_em).strftime("%Y-%m-%d %H:%M:%S")
+        print(
+            f"#{reg.run_id}\t{quando}\tmotor={reg.motor}\tv={reg.versao_anon}\t"
+            f"arquivos={reg.total_arquivos}\tsubstituicoes={reg.total_substituicoes}\t"
+            f"cache_hits={reg.cache_hits}"
+        )
     return 0
 
 
@@ -1126,7 +1259,13 @@ def aplicar_config(args: argparse.Namespace, cfg: dict) -> None:
         args.presidio_limiar_score = float(cfg.get("presidio_limiar_score", 0.5))
     if getattr(args, "presidio_limiar_auto", None) is None and "presidio_limiar_auto" in cfg:
         args.presidio_limiar_auto = float(cfg["presidio_limiar_auto"])
-    for flag in ("recursivo", "forcar", "sem_auto", "sem_ocr"):
+    if getattr(args, "banco", None) is None:
+        args.banco = texto("banco_sqlite")
+    if getattr(args, "cache_ttl_dias", None) is None:
+        args.cache_ttl_dias = int(cfg.get("cache_ttl_dias", 30))
+    if getattr(args, "escopo_memoria", None) is None:
+        args.escopo_memoria = texto("escopo_memoria") or "global"
+    for flag in ("recursivo", "forcar", "sem_auto", "sem_ocr", "sem_cache"):
         if getattr(args, flag) is None:
             setattr(args, flag, bool(cfg.get(flag, False)))
 
@@ -1210,17 +1349,60 @@ def construir_parser() -> argparse.ArgumentParser:
         metavar="0..1",
         help="score mínimo do Presidio para anonimizar automaticamente sem checkpoint",
     )
+    a.add_argument(
+        "--banco",
+        default=None,
+        metavar="ARQUIVO.sqlite3",
+        help="banco SQLite para cache de extração/OCR, memória de decisões e auditoria",
+    )
+    a.add_argument(
+        "--sem-cache",
+        action="store_true",
+        default=None,
+        help="ignora o cache de extração/OCR nesta execução",
+    )
+    a.add_argument(
+        "--cache-ttl-dias",
+        type=int,
+        default=None,
+        metavar="DIAS",
+        help="validade do cache de extração/OCR em dias (padrão: 30; 0 = sem expiração)",
+    )
+    a.add_argument(
+        "--escopo-memoria",
+        default=None,
+        metavar="ESCOPO",
+        help="namespace da memória de decisões (padrão: global)",
+    )
     a.set_defaults(func=cmd_anonimizar)
 
     m = sub.add_parser("abrir-mapa", help="exibe o conteúdo de um mapa cifrado")
     m.add_argument("arquivo")
     m.set_defaults(func=cmd_abrir_mapa)
+
+    lc = sub.add_parser("limpar-cache", help="remove entradas expiradas ou todas do cache SQLite")
+    lc.add_argument("--banco", required=True, metavar="ARQUIVO.sqlite3")
+    lc.add_argument("--ttl-dias", type=int, default=30, metavar="DIAS")
+    lc.add_argument("--tudo", action="store_true", help="remove todas as entradas do cache")
+    lc.set_defaults(func=cmd_limpar_cache)
+
+    hi = sub.add_parser("historico", help="exibe histórico de execuções registradas no SQLite")
+    hi.add_argument("--banco", required=True, metavar="ARQUIVO.sqlite3")
+    hi.add_argument("--limite", type=int, default=20)
+    hi.set_defaults(func=cmd_historico)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] not in ("anonimizar", "abrir-mapa", "-h", "--help"):
+    if argv and argv[0] not in (
+        "anonimizar",
+        "abrir-mapa",
+        "limpar-cache",
+        "historico",
+        "-h",
+        "--help",
+    ):
         argv.insert(0, "anonimizar")  # subcomando implícito
     args = construir_parser().parse_args(argv)
     if args.comando == "anonimizar":
