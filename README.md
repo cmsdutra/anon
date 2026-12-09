@@ -67,6 +67,10 @@ Saída: `<nome-original>.anon.txt` na pasta de `--saida`. Nunca sobrescreve sem
 | `--presidio-modelo MODELO` | modelo spaCy PT para o Presidio (`auto` → `pt_core_news_lg`/`md`/`sm`) |
 | `--presidio-limiar-score 0..1` | score mínimo do Presidio para propor candidato (padrão `0.5`) |
 | `--presidio-limiar-auto 0..1` | score mínimo do Presidio para anonimizar automaticamente sem checkpoint |
+| `--banco arquivo.sqlite3` | ativa cache de extração/OCR, memória de decisões e auditoria em SQLite |
+| `--sem-cache` | ignora o cache de extração/OCR nesta execução |
+| `--cache-ttl-dias N` | validade do cache em dias (padrão `30`; `0` = sem expiração) |
+| `--escopo-memoria NOME` | namespace para isolar a memória de decisões (padrão `global`) |
 | `--config c.json` | usa esta configuração em vez da procurada automaticamente |
 | `--sem-config` | ignora qualquer arquivo de configuração |
 
@@ -105,6 +109,10 @@ de comando sempre vence: a configuração só preenche o que você não digitou.
 | `presidio_modelo` | texto | modelo spaCy PT para o Presidio (`auto` ou nome do pacote) |
 | `presidio_limiar_score` | número | score mínimo (0–1) do Presidio para propor detecção (padrão `0.5`) |
 | `presidio_limiar_auto` | número | score mínimo (0–1) do Presidio para anonimização automática sem checkpoint |
+| `banco_sqlite` | texto | caminho do banco SQLite para cache, memória de decisões e histórico |
+| `cache_ttl_dias` | inteiro | validade das entradas de cache em dias (padrão `30`) |
+| `sem_cache` | booleano | desliga o uso do cache de extração/OCR |
+| `escopo_memoria` | texto | namespace da memória de decisões (padrão `global`) |
 | `_comentario` | texto | espaço livre para anotação; JSON não aceita comentários |
 
 Texto vazio (`""`) equivale a não definir a chave. Chave desconhecida, tipo
