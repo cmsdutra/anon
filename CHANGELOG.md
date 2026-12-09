@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo, seguindo [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentação
+- Documentados os requisitos de sistema da interface gráfica (`PySide6`) em `README.md`, incluindo `libxcb-cursor0` (Debian/Ubuntu X11), `xcb-util-cursor` (Fedora X11) e funcionamento nativo no Windows e macOS.
+
 ## [0.2.0] - 2026-12-09
 
 ### Adicionado
