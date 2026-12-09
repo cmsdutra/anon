@@ -9,8 +9,8 @@ ou escaneado, via OCR) e grava sempre `.txt`.
 Clone o repositório:
 
 ```bash
-git clone https://github.com/cmsdutra/Anonimizador.git
-cd Anonimizador
+git clone https://github.com/cmsdutra/anon.git
+cd anon
 ```
 
 Instale as dependências:
@@ -63,6 +63,14 @@ Saída: `<nome-original>.anon.txt` na pasta de `--saida`. Nunca sobrescreve sem
 | `--sem-ocr` | não faz OCR de PDF sem camada de texto |
 | `--revisao r.json` | em vez de perguntar, grava os candidatos para revisão |
 | `--aplicar-revisao r.json` | aplica as decisões do arquivo revisado |
+| `--motor {regex,presidio,hibrido}` | motor de detecção automática (`regex` padrão, `presidio` ou `hibrido`) |
+| `--presidio-modelo MODELO` | modelo spaCy PT para o Presidio (`auto` → `pt_core_news_lg`/`md`/`sm`) |
+| `--presidio-limiar-score 0..1` | score mínimo do Presidio para propor candidato (padrão `0.5`) |
+| `--presidio-limiar-auto 0..1` | score mínimo do Presidio para anonimizar automaticamente sem checkpoint |
+| `--banco arquivo.sqlite3` | ativa cache de extração/OCR, memória de decisões e auditoria em SQLite |
+| `--sem-cache` | ignora o cache de extração/OCR nesta execução |
+| `--cache-ttl-dias N` | validade do cache em dias (padrão `30`; `0` = sem expiração) |
+| `--escopo-memoria NOME` | namespace para isolar a memória de decisões (padrão `global`) |
 | `--config c.json` | usa esta configuração em vez da procurada automaticamente |
 | `--sem-config` | ignora qualquer arquivo de configuração |
 
@@ -97,6 +105,14 @@ de comando sempre vence: a configuração só preenche o que você não digitou.
 | `ocr_idioma` | texto | idioma passado ao Tesseract (padrão `por`) |
 | `tesseract_cmd` | texto | caminho do binário do Tesseract, se estiver em local incomum |
 | `sufixo_saida` | texto | sufixo do arquivo gerado (padrão `.anon.txt`) |
+| `motor` | texto | motor de detecção automática: `regex`, `presidio` ou `hibrido` |
+| `presidio_modelo` | texto | modelo spaCy PT para o Presidio (`auto` ou nome do pacote) |
+| `presidio_limiar_score` | número | score mínimo (0–1) do Presidio para propor detecção (padrão `0.5`) |
+| `presidio_limiar_auto` | número | score mínimo (0–1) do Presidio para anonimização automática sem checkpoint |
+| `banco_sqlite` | texto | caminho do banco SQLite para cache, memória de decisões e histórico |
+| `cache_ttl_dias` | inteiro | validade das entradas de cache em dias (padrão `30`) |
+| `sem_cache` | booleano | desliga o uso do cache de extração/OCR |
+| `escopo_memoria` | texto | namespace da memória de decisões (padrão `global`) |
 | `_comentario` | texto | espaço livre para anotação; JSON não aceita comentários |
 
 Texto vazio (`""`) equivale a não definir a chave. Chave desconhecida, tipo
@@ -161,9 +177,25 @@ que fica no histórico do shell.
 - Arquivo existente → pede a senha e **continua a numeração**, de modo que uma
   peça processada amanhã reuse `[NOME_1]` para a mesma pessoa.
 - Leitura: `py -3 anonimiza.py abrir-mapa mapa.enc`.
+- Reversão seletiva de documento derivado (ex.: minuta de decisão):
+  ```bash
+  python3 anonimiza.py reverter minuta.docx --mapa mapa.enc --saida ./finais
+  python3 anonimiza.py reverter minuta.docx --mapa mapa.enc --saida ./finais --modo iniciais
+  ```
+  No modo `iniciais`, nomes são convertidos para iniciais (`João Marcelo Silva` → `J.M.S.`, ignorando preposições) e demais classes permanecem mascaradas salvo se listadas em `--classes`.
 
 **Senha perdida = mapa irrecuperável.** O `mapa.enc` é o arquivo mais sensível
 do fluxo: ele contém todos os dados pessoais.
+
+## Interface Gráfica (GUI)
+
+Para abrir a interface gráfica desktop (modo texto rápido colar/copiar para o PJe, revisão visual, lote de arquivos e reversão de minutas):
+
+```bash
+python3 anonimiza.py gui
+# ou
+python3 -m anon.gui
+```
 
 ## Testes
 

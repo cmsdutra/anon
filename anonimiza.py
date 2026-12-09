@@ -15,7 +15,28 @@ import re
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+
+from anon import __version__
+from anon.engines import DetectionEngine, MOTORES_DISPONIVEIS, RegexEngine, criar_motor
+from anon.engines.base import AUTO_REGEX, REGEX_CNJ, REGEX_DOC_ID
+from anon.reverter import (
+    MODOS_REVERSAO,
+    ResultadoReversao,
+    para_iniciais,
+    reverter_docx,
+    reverter_texto,
+)
+from anon.storage import (
+    MAGICO,
+    ErroCriptografia,
+    StorageDB,
+    cifrar_bytes,
+    decifrar_bytes,
+    derivar_chave,
+    hash_arquivo,
+)
 
 # --------------------------------------------------------------------------
 # Dependências opcionais (carregadas sob demanda para não exigir tudo sempre)
@@ -73,6 +94,14 @@ CHAVES_CONFIG: dict[str, type | tuple[type, ...]] = {
     "ocr_idioma": str,
     "tesseract_cmd": str,
     "sufixo_saida": str,
+    "motor": str,
+    "presidio_modelo": str,
+    "presidio_limiar_score": (int, float),
+    "presidio_limiar_auto": (int, float),
+    "banco_sqlite": str,
+    "cache_ttl_dias": int,
+    "sem_cache": bool,
+    "escopo_memoria": str,
     "_comentario": str,
 }
 
@@ -328,28 +357,10 @@ def marcar_ambiguidades(entidades: list[Entidade]) -> dict[str, list[Entidade]]:
 
 
 # --------------------------------------------------------------------------
-# Detecção automática de padrões estruturados
+# Detecção automática de padrões estruturados (importados de anon.engines.base)
 # --------------------------------------------------------------------------
-
-REGEX_CNJ = re.compile(r"\d{7}[\-\s]?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4}")
-
-# Ids de documento/movimento do PJe (ex.: "Num. 2136521370", "Documento id 2136521370",
-# "(ID 2136521370)") — números longos sem formatação que não são telefone.
-REGEX_DOC_ID = re.compile(
-    r"\b(?:Num(?:ero|\.)?s?|Documento\s+ids?|IDs?|Id\.?s?)\s*[:\.\-]?\s*"
-    r"(\d{6,}(?:\s*(?:,|/|e|ou)\s*\d{6,})*)\b",
-    re.IGNORECASE,
-)
-
-AUTO_REGEX: dict[str, re.Pattern] = {
-    "CPF": re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}\-?\d{2}(?!\d)"),
-    "CNPJ": re.compile(r"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}\-?\d{2}(?!\d)"),
-    "CEP": re.compile(r"(?<!\d)\d{5}\-?\d{3}(?!\d)"),
-    "EMAIL": re.compile(r"[\w\.\-\+]+@[\w\-]+(?:\.[\w\-]+)+"),
-    "TELEFONE": re.compile(r"(?<!\d)(?:\+55\s?)?(?:\(?\d{2}\)?[\s\-\.]?)?9?\d{4}[\s\-\.]?\d{4}(?!\d)"),
-    "OAB": re.compile(r"\bOAB[\s/]*[A-Z]{2}[\s\-nº\.]*\d{2,6}\b", re.IGNORECASE),
-    "RG": re.compile(r"\bRG[\s:nº\.]*[\d\.\-]{5,15}\b", re.IGNORECASE),
-}
+# REGEX_CNJ, REGEX_DOC_ID e AUTO_REGEX são reexportados no topo do módulo
+# para manter compatibilidade com importações diretas.
 
 
 # --------------------------------------------------------------------------
@@ -490,8 +501,6 @@ def montar_texto(paginas: list[Pagina]) -> tuple[str, list[tuple[int, int, bool]
 # Mapa reverso cifrado
 # --------------------------------------------------------------------------
 
-MAGICO = b"ANONMAP1"
-
 
 class Mapa:
     """Guarda a correspondência máscara ↔ valor original, opcionalmente em disco."""
@@ -540,32 +549,18 @@ class Mapa:
 
 
 def _derivar_chave(senha: str, sal: bytes) -> bytes:
-    from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-
-    kdf = Scrypt(salt=sal, length=32, n=2**14, r=8, p=1)
-    return kdf.derive(senha.encode("utf-8"))
+    return derivar_chave(senha, sal)
 
 
 def cifrar(dados: bytes, senha: str) -> bytes:
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-    sal = os.urandom(16)
-    nonce = os.urandom(12)
-    chave = _derivar_chave(senha, sal)
-    return MAGICO + sal + nonce + AESGCM(chave).encrypt(nonce, dados, MAGICO)
+    return cifrar_bytes(dados, senha, magico=MAGICO)
 
 
 def decifrar(blob: bytes, senha: str) -> bytes:
-    from cryptography.exceptions import InvalidTag
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-    if not blob.startswith(MAGICO):
-        erro("arquivo de mapa em formato desconhecido")
-    sal, nonce, ct = blob[8:24], blob[24:36], blob[36:]
     try:
-        return AESGCM(_derivar_chave(senha, sal)).decrypt(nonce, ct, MAGICO)
-    except InvalidTag:
-        erro("senha incorreta (ou arquivo corrompido)")
+        return decifrar_bytes(blob, senha, magico=MAGICO)
+    except ErroCriptografia as exc:
+        erro(str(exc))
 
 
 def abrir_mapa(caminho: Path) -> Mapa:
@@ -604,6 +599,8 @@ class Ocorrencia:
     rotulo: str
     ambigua: bool = False
     candidatas: list[Entidade] = field(default_factory=list)
+    score: float = 1.0
+    motor: str = "regex"
 
 
 def coletar(
@@ -612,6 +609,8 @@ def coletar(
     ambiguos: dict[str, list[Entidade]],
     classes_auto: set[str],
     intervalos_ocr: list[tuple[int, int, bool]],
+    motor: DetectionEngine | None = None,
+    limiar_auto: float | None = None,
 ) -> list[Ocorrencia]:
     ocorrencias: list[Ocorrencia] = []
 
@@ -635,37 +634,30 @@ def coletar(
                 )
 
     if classes_auto:
-        spans_cnj = [(m.start(), m.end()) for m in REGEX_CNJ.finditer(texto)]
-        spans_doc_id = [
-            (m.start(1), m.end(1)) for m in REGEX_DOC_ID.finditer(texto)
-        ]
-        spans_cep = [(m.start(), m.end()) for m in AUTO_REGEX["CEP"].finditer(texto)]
-        for classe in sorted(classes_auto):
-            rx = AUTO_REGEX.get(classe)
-            if rx is None:
-                continue
-            for m in rx.finditer(texto):
-                if any(m.start() < f and i < m.end() for i, f in spans_cnj):
-                    continue  # parte de um número de processo CNJ
-                if classe == "TELEFONE" and any(
-                    m.start() < f and i < m.end() for i, f in spans_doc_id
-                ):
-                    continue  # id de documento/movimento do PJe, não é telefone
-                if classe == "TELEFONE" and any(
-                    m.start() < f and i < m.end() for i, f in spans_cep
-                ):
-                    continue  # já é um CEP
-                ocorrencias.append(
-                    Ocorrencia(
-                        m.start(),
-                        m.end(),
-                        m.group(0),
-                        classe,
-                        None,
-                        "checkpoint",
-                        "detectado automaticamente",
-                    )
+        motor_efetivo = motor or RegexEngine()
+        for det in motor_efetivo.detectar(texto, classes_auto):
+            modo = (
+                "auto"
+                if (
+                    limiar_auto is not None
+                    and det.origem == "presidio"
+                    and det.score >= limiar_auto
                 )
+                else "checkpoint"
+            )
+            ocorrencias.append(
+                Ocorrencia(
+                    det.inicio,
+                    det.fim,
+                    det.texto,
+                    det.classe,
+                    None,
+                    modo,
+                    det.rotulo,
+                    score=det.score,
+                    motor=det.origem,
+                )
+            )
 
     ocorrencias.extend(_coletar_fuzzy(texto, entidades, intervalos_ocr))
     return ocorrencias
@@ -716,10 +708,10 @@ def _coletar_fuzzy(
 
 
 def resolver_sobreposicoes(ocorrencias: list[Ocorrencia]) -> list[Ocorrencia]:
-    """Prefere o casamento automático; entre iguais, o mais longo."""
+    """Prefere o casamento automático; entre iguais, o mais longo e de maior score."""
     ordenadas = sorted(
         ocorrencias,
-        key=lambda o: (o.inicio, 0 if o.modo == "auto" else 1, -(o.fim - o.inicio)),
+        key=lambda o: (o.inicio, 0 if o.modo == "auto" else 1, -(o.fim - o.inicio), -o.score),
     )
     resultado: list[Ocorrencia] = []
     limite = -1
@@ -765,6 +757,50 @@ class Relatorio:
     recusados: list[str] = field(default_factory=list)
     ambiguas: list[str] = field(default_factory=list)
     paginas_ocr: list[int] = field(default_factory=list)
+    cache_hit: bool = False
+    file_hash: str = ""
+
+
+def _extrair_com_cache(
+    caminho: Path,
+    usar_ocr: bool,
+    store: StorageDB | None,
+    *,
+    usar_cache: bool = True,
+    ttl_dias: int = 30,
+    senha: str | None = None,
+) -> tuple[list[Pagina], bool, str]:
+    fhash = hash_arquivo(caminho) if store is not None else ""
+    if store is not None and usar_cache:
+        cached = store.obter_extracao(
+            fhash,
+            usar_ocr=usar_ocr,
+            ocr_idioma=OCR_IDIOMA,
+            min_chars_pagina=MIN_CHARS_PAGINA,
+            ttl_dias=ttl_dias,
+            senha=senha,
+        )
+        if cached is not None:
+            paginas = [
+                Pagina(int(p["numero"]), str(p["texto"]), bool(p.get("ocr", False)))
+                for p in cached
+            ]
+            return paginas, True, fhash
+
+    paginas = extrair(caminho, usar_ocr=usar_ocr)
+    if store is not None and usar_cache:
+        store.salvar_extracao(
+            fhash,
+            [
+                {"numero": p.numero, "texto": p.texto, "ocr": p.ocr}
+                for p in paginas
+            ],
+            usar_ocr=usar_ocr,
+            ocr_idioma=OCR_IDIOMA,
+            min_chars_pagina=MIN_CHARS_PAGINA,
+            senha=senha,
+        )
+    return paginas, False, fhash
 
 
 def processar(
@@ -774,15 +810,36 @@ def processar(
     mapa: Mapa,
     args: argparse.Namespace,
     decisoes: dict[tuple[str, str], bool],
+    motor: DetectionEngine | None = None,
+    store: StorageDB | None = None,
 ) -> tuple[str, Relatorio, list[dict]]:
-    paginas = extrair(caminho, usar_ocr=not args.sem_ocr)
+    usar_cache = not getattr(args, "sem_cache", False)
+    ttl_dias = int(getattr(args, "cache_ttl_dias", 30))
+    escopo = str(getattr(args, "escopo_memoria", "global") or "global")
+
+    paginas, cache_hit, fhash = _extrair_com_cache(
+        caminho,
+        usar_ocr=not args.sem_ocr,
+        store=store,
+        usar_cache=usar_cache,
+        ttl_dias=ttl_dias,
+        senha=mapa.senha,
+    )
     texto, intervalos = montar_texto(paginas)
-    relatorio = Relatorio(str(caminho))
+    relatorio = Relatorio(str(caminho), cache_hit=cache_hit, file_hash=fhash)
     relatorio.paginas_ocr = [p.numero for p in paginas if p.ocr]
 
     classes_auto = set() if args.sem_auto else set(args.classes_auto or CLASSES)
     ocorrencias = resolver_sobreposicoes(
-        coletar(texto, entidades, ambiguos, classes_auto, intervalos)
+        coletar(
+            texto,
+            entidades,
+            ambiguos,
+            classes_auto,
+            intervalos,
+            motor=motor,
+            limiar_auto=getattr(args, "presidio_limiar_auto", None),
+        )
     )
 
     pendentes = [o for o in ocorrencias if o.modo == "checkpoint" and not o.ambigua]
@@ -794,6 +851,11 @@ def processar(
     for (classe, chave), itens in sorted(grupos.items()):
         if (classe, chave) in decisoes:
             continue
+        if store is not None and args.revisao is None:
+            memorizada = store.buscar_decisao(classe, chave, escopo=escopo)
+            if memorizada is not None:
+                decisoes[(classe, chave)] = memorizada
+                continue
         exemplo = itens[0]
         rotulo = f"{classe} «{exemplo.texto}» — {len(itens)} ocorrência(s) — {exemplo.rotulo}"
         if args.revisao is not None:
@@ -804,12 +866,17 @@ def processar(
                     "exemplo": exemplo.texto,
                     "ocorrencias": len(itens),
                     "motivo": exemplo.rotulo,
+                    "score": round(exemplo.score, 2),
+                    "motor": exemplo.motor,
                     "anonimizar": True,
                 }
             )
             decisoes[(classe, chave)] = False  # sem decisão ainda: não aplica agora
         elif interativo():
-            decisoes[(classe, chave)] = perguntar(f"  {rotulo} — anonimizar?")
+            escolha = perguntar(f"  {rotulo} — anonimizar?")
+            decisoes[(classe, chave)] = escolha
+            if store is not None:
+                store.salvar_decisao(classe, chave, escolha, escopo=escopo)
         else:
             aviso(f"sem terminal para o checkpoint; ignorado: {rotulo}")
             decisoes[(classe, chave)] = False
@@ -847,8 +914,7 @@ def processar(
             continue
         aplicadas.append(oco)
 
-    partes: list[str] = []
-    cursor = 0
+    spans_aplicados: list[tuple[int, int, str]] = []
     for oco in sorted(aplicadas, key=lambda o: o.inicio):
         if oco.entidade is not None:
             chave, valor = oco.entidade.chave, oco.entidade.valor
@@ -856,12 +922,20 @@ def processar(
             chave = re.sub(r"\D", "", oco.texto) if oco.classe in ("CPF", "CNPJ", "CEP") else normalizar(oco.texto)
             valor = oco.texto
         mascara = mapa.mascara(oco.classe, chave, valor)
-        partes.append(texto[cursor : oco.inicio])
-        partes.append(mascara)
-        cursor = oco.fim
+        spans_aplicados.append((oco.inicio, oco.fim, mascara))
         relatorio.substituicoes[oco.classe] = relatorio.substituicoes.get(oco.classe, 0) + 1
-    partes.append(texto[cursor:])
-    saida = "".join(partes)
+
+    if motor is not None and hasattr(motor, "anonimizar_spans"):
+        saida = motor.anonimizar_spans(texto, spans_aplicados)
+    else:
+        partes: list[str] = []
+        cursor = 0
+        for inicio_span, fim_span, mascara in spans_aplicados:
+            partes.append(texto[cursor:inicio_span])
+            partes.append(mascara)
+            cursor = fim_span
+        partes.append(texto[cursor:])
+        saida = "".join(partes)
 
     permitidos = {normalizar(o.texto) for o in recusadas}
     for chave, ok in decisoes.items():
@@ -963,56 +1037,147 @@ def cmd_anonimizar(args: argparse.Namespace) -> int:
     else:
         mapa = Mapa()
 
-    decisoes: dict[tuple[str, str], bool] = {}
-    if args.aplicar_revisao:
-        for item in json.loads(
-            Path(args.aplicar_revisao).read_text(encoding="utf-8-sig")
-        ):
-            decisoes[(item["classe"], item["chave"])] = bool(item.get("anonimizar"))
+    banco_caminho = getattr(args, "banco", None)
+    store = StorageDB(banco_caminho) if banco_caminho else None
+    escopo_memoria = str(getattr(args, "escopo_memoria", "global") or "global")
 
-    revisao_total: list[dict] = []
-    relatorios: list[Relatorio] = []
-    resultados: list[tuple[Path, str]] = []
+    try:
+        decisoes: dict[tuple[str, str], bool] = {}
+        if args.aplicar_revisao:
+            for item in json.loads(
+                Path(args.aplicar_revisao).read_text(encoding="utf-8-sig")
+            ):
+                decisao = bool(item.get("anonimizar"))
+                decisoes[(item["classe"], item["chave"])] = decisao
+                if store is not None:
+                    store.salvar_decisao(
+                        item["classe"], item["chave"], decisao, escopo=escopo_memoria
+                    )
 
-    for arquivo in arquivos:
-        print(f"\n» {arquivo}")
-        destino = saida_dir / (arquivo.stem + SUFIXO_SAIDA)
-        if destino.exists() and not args.forcar:
-            erro(f"{destino} já existe; use --forcar para sobrescrever")
-        texto, relatorio, revisao = processar(
-            arquivo, entidades, ambiguos, mapa, args, decisoes
-        )
-        revisao_total += revisao
-        relatorios.append(relatorio)
-        resultados.append((destino, texto))
+        motor_nome = getattr(args, "motor", None) or "regex"
+        if not args.sem_auto and motor_nome != "regex":
+            try:
+                motor = criar_motor(
+                    motor_nome,
+                    modelo_presidio=getattr(args, "presidio_modelo", None),
+                    limiar_score=getattr(args, "presidio_limiar_score", 0.5),
+                )
+            except (RuntimeError, ValueError) as exc:
+                erro(str(exc))
+        else:
+            motor = RegexEngine()
 
-    if args.revisao is not None:
-        Path(args.revisao).write_text(
-            json.dumps(revisao_total, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        print(
-            f"\nRevisão gravada em {args.revisao} ({len(revisao_total)} candidato(s)). "
-            f"Edite o campo \"anonimizar\" e rode de novo com "
-            f"--aplicar-revisao {args.revisao}."
-        )
+        revisao_total: list[dict] = []
+        relatorios: list[Relatorio] = []
+        resultados: list[tuple[Path, str]] = []
 
-    for destino, texto in resultados:
-        destino.write_text(texto, encoding="utf-8")
+        for arquivo in arquivos:
+            print(f"\n» {arquivo}")
+            destino = saida_dir / (arquivo.stem + SUFIXO_SAIDA)
+            if destino.exists() and not args.forcar:
+                erro(f"{destino} já existe; use --forcar para sobrescrever")
+            texto, relatorio, revisao = processar(
+                arquivo,
+                entidades,
+                ambiguos,
+                mapa,
+                args,
+                decisoes,
+                motor=motor,
+                store=store,
+            )
+            revisao_total += revisao
+            relatorios.append(relatorio)
+            resultados.append((destino, texto))
 
-    mapa.gravar()
-    if mapa.caminho:
-        print(f"\nMapa reverso cifrado gravado em {mapa.caminho} — arquivo SIGILOSO.")
+        if args.revisao is not None:
+            Path(args.revisao).write_text(
+                json.dumps(revisao_total, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            print(
+                f"\nRevisão gravada em {args.revisao} ({len(revisao_total)} candidato(s)). "
+                f"Edite o campo \"anonimizar\" e rode de novo com "
+                f"--aplicar-revisao {args.revisao}."
+            )
+
+        for destino, texto in resultados:
+            destino.write_text(texto, encoding="utf-8")
+
+        mapa.gravar()
+        if mapa.caminho:
+            print(f"\nMapa reverso cifrado gravado em {mapa.caminho} — arquivo SIGILOSO.")
+
+        if store is not None:
+            store.registrar_execucao(
+                motor=motor_nome,
+                versao_anon=__version__,
+                escopo=escopo_memoria,
+                arquivos=[
+                    {
+                        "file_hash": rel.file_hash,
+                        "arquivo_nome": Path(rel.arquivo).name,
+                        "substituicoes": rel.substituicoes,
+                        "paginas_ocr": rel.paginas_ocr,
+                        "cache_hit": rel.cache_hit,
+                    }
+                    for rel in relatorios
+                ],
+            )
+    finally:
+        if store is not None:
+            store.fechar()
 
     print("\n=== Relatório ===")
     for rel in relatorios:
         total = sum(rel.substituicoes.values())
         classes = ", ".join(f"{c}={n}" for c, n in sorted(rel.substituicoes.items()))
-        print(f"\n{rel.arquivo}: {total} substituição(ões) {('(' + classes + ')') if classes else ''}")
+        nota_cache = " [cache]" if rel.cache_hit else ""
+        print(
+            f"\n{rel.arquivo}: {total} substituição(ões) "
+            f"{('(' + classes + ')') if classes else ''}{nota_cache}"
+        )
         if rel.paginas_ocr:
             print(f"  páginas OCRizadas: {', '.join(map(str, rel.paginas_ocr))}")
         for amb in rel.ambiguas:
             print(f"  ambígua, mantida intacta — {amb}")
     return 0
+
+
+def cmd_limpar_cache(args: argparse.Namespace) -> int:
+    caminho = Path(args.banco)
+    if not caminho.exists():
+        erro(f"banco SQLite não encontrado: {caminho}")
+    with StorageDB(caminho) as store:
+        removidas = store.limpar_cache(ttl_dias=args.ttl_dias, tudo=args.tudo)
+    print(f"Cache limpo em {caminho}: {removidas} entrada(s) removida(s).")
+    return 0
+
+
+def cmd_historico(args: argparse.Namespace) -> int:
+    caminho = Path(args.banco)
+    if not caminho.exists():
+        erro(f"banco SQLite não encontrado: {caminho}")
+    with StorageDB(caminho) as store:
+        registros = store.listar_historico(limite=args.limite)
+    if not registros:
+        print("Nenhuma execução registrada no histórico.")
+        return 0
+    for reg in registros:
+        quando = datetime.fromtimestamp(reg.criado_em).strftime("%Y-%m-%d %H:%M:%S")
+        print(
+            f"#{reg.run_id}\t{quando}\tmotor={reg.motor}\tv={reg.versao_anon}\t"
+            f"arquivos={reg.total_arquivos}\tsubstituicoes={reg.total_substituicoes}\t"
+            f"cache_hits={reg.cache_hits}"
+        )
+    return 0
+
+
+def cmd_gui(_args: argparse.Namespace) -> int:
+    try:
+        from anon.gui import executar_gui
+    except ImportError:
+        erro("PySide6 não instalado — instale com: pip install PySide6")
+    return executar_gui()
 
 
 def cmd_abrir_mapa(args: argparse.Namespace) -> int:
@@ -1022,6 +1187,70 @@ def cmd_abrir_mapa(args: argparse.Namespace) -> int:
     mapa = abrir_mapa(caminho)
     for (classe, _), mascara in sorted(mapa.mascaras.items(), key=lambda kv: kv[1]):
         print(f"{mascara}\t{classe}\t{mapa.valores[mascara]}")
+    return 0
+
+
+def cmd_reverter(args: argparse.Namespace) -> int:
+    origem = Path(args.arquivo)
+    if not origem.is_file():
+        erro(f"arquivo não encontrado: {origem}")
+    sufixo = origem.suffix.lower()
+    if sufixo not in (".txt", ".md", ".docx"):
+        erro(f"formato não suportado para reversão: {sufixo} (aceitos: .txt, .md, .docx)")
+
+    caminho_mapa = Path(args.mapa)
+    if not caminho_mapa.exists():
+        erro(f"mapa não encontrado: {caminho_mapa}")
+
+    saida_dir = Path(args.saida)
+    saida_dir.mkdir(parents=True, exist_ok=True)
+    destino = saida_dir / f"{origem.stem}.revertido{sufixo}"
+    if destino.exists() and not args.forcar:
+        erro(f"{destino} já existe; use --forcar para sobrescrever")
+
+    classes_reverter: set[str] | None = None
+    if args.classes:
+        classes_reverter = {c.strip().upper() for c in args.classes if c.strip()}
+        desconhecidas = classes_reverter - set(CLASSES)
+        if desconhecidas:
+            erro(f"classe(s) desconhecida(s) em --classes: {', '.join(sorted(desconhecidas))}")
+
+    mapa = abrir_mapa(caminho_mapa)
+
+    if sufixo == ".docx":
+        try:
+            res = reverter_docx(
+                origem,
+                destino,
+                mapa.valores,
+                modo=args.modo,
+                classes_reverter=classes_reverter,
+            )
+        except RuntimeError as exc:
+            erro(str(exc))
+    else:
+        paginas = extrair_txt(origem)
+        res = reverter_texto(
+            paginas[0].texto,
+            mapa.valores,
+            modo=args.modo,
+            classes_reverter=classes_reverter,
+        )
+        destino.write_text(res.texto, encoding="utf-8")
+
+    total = sum(res.substituicoes.values())
+    classes_fmt = ", ".join(f"{c}={n}" for c, n in sorted(res.substituicoes.items()))
+    print(
+        f"Documento revertido ({args.modo}) gravado em {destino}: "
+        f"{total} substituição(ões) {('(' + classes_fmt + ')') if classes_fmt else ''}"
+    )
+    if res.mantidos:
+        print(f"  mantidos mascarados: {', '.join(res.mantidos)}")
+    if res.desconhecidos:
+        aviso(
+            "placeholders não encontrados no mapa (mantidos intactos): "
+            + ", ".join(res.desconhecidos)
+        )
     return 0
 
 
@@ -1071,6 +1300,14 @@ def carregar_config(args: argparse.Namespace) -> dict:
                 f"opção desconhecida em obrigatorias: {opcao!r} "
                 f"(aceitas: {', '.join(sorted(EXIGIVEIS))})"
             )
+    if dados.get("motor") and dados["motor"] not in MOTORES_DISPONIVEIS:
+        erro(
+            f"motor desconhecido na configuração {caminho}: {dados['motor']!r} "
+            f"(aceitos: {', '.join(MOTORES_DISPONIVEIS)})"
+        )
+    for limiar_chave in ("presidio_limiar_score", "presidio_limiar_auto"):
+        if limiar_chave in dados and not (0.0 <= float(dados[limiar_chave]) <= 1.0):
+            erro(f"em {caminho}, {limiar_chave!r} deve estar entre 0 e 1")
     dados["_arquivo"] = str(caminho)
     return dados
 
@@ -1093,7 +1330,21 @@ def aplicar_config(args: argparse.Namespace, cfg: dict) -> None:
         args.saida = texto("saida_padrao")
     if args.mapa is None:
         args.mapa = texto("mapa_padrao")
-    for flag in ("recursivo", "forcar", "sem_auto", "sem_ocr"):
+    if getattr(args, "motor", None) is None:
+        args.motor = texto("motor") or "regex"
+    if getattr(args, "presidio_modelo", None) is None:
+        args.presidio_modelo = texto("presidio_modelo") or "auto"
+    if getattr(args, "presidio_limiar_score", None) is None:
+        args.presidio_limiar_score = float(cfg.get("presidio_limiar_score", 0.5))
+    if getattr(args, "presidio_limiar_auto", None) is None and "presidio_limiar_auto" in cfg:
+        args.presidio_limiar_auto = float(cfg["presidio_limiar_auto"])
+    if getattr(args, "banco", None) is None:
+        args.banco = texto("banco_sqlite")
+    if getattr(args, "cache_ttl_dias", None) is None:
+        args.cache_ttl_dias = int(cfg.get("cache_ttl_dias", 30))
+    if getattr(args, "escopo_memoria", None) is None:
+        args.escopo_memoria = texto("escopo_memoria") or "global"
+    for flag in ("recursivo", "forcar", "sem_auto", "sem_ocr", "sem_cache"):
         if getattr(args, flag) is None:
             setattr(args, flag, bool(cfg.get(flag, False)))
 
@@ -1151,17 +1402,113 @@ def construir_parser() -> argparse.ArgumentParser:
     a.add_argument("--sem-config", action="store_true", help="ignora qualquer arquivo de configuração")
     a.add_argument("--revisao", metavar="ARQUIVO.json", help="grava os candidatos em vez de perguntar")
     a.add_argument("--aplicar-revisao", metavar="ARQUIVO.json", help="aplica decisões de um arquivo de revisão")
+    a.add_argument(
+        "--motor",
+        choices=MOTORES_DISPONIVEIS,
+        default=None,
+        help="motor de detecção automática: regex (padrão), presidio ou hibrido",
+    )
+    a.add_argument(
+        "--presidio-modelo",
+        default=None,
+        metavar="MODELO",
+        help="modelo spaCy PT para o Presidio (padrão: auto → pt_core_news_lg/md/sm)",
+    )
+    a.add_argument(
+        "--presidio-limiar-score",
+        type=float,
+        default=None,
+        metavar="0..1",
+        help="score mínimo do Presidio para propor detecção (padrão: 0.5)",
+    )
+    a.add_argument(
+        "--presidio-limiar-auto",
+        type=float,
+        default=None,
+        metavar="0..1",
+        help="score mínimo do Presidio para anonimizar automaticamente sem checkpoint",
+    )
+    a.add_argument(
+        "--banco",
+        default=None,
+        metavar="ARQUIVO.sqlite3",
+        help="banco SQLite para cache de extração/OCR, memória de decisões e auditoria",
+    )
+    a.add_argument(
+        "--sem-cache",
+        action="store_true",
+        default=None,
+        help="ignora o cache de extração/OCR nesta execução",
+    )
+    a.add_argument(
+        "--cache-ttl-dias",
+        type=int,
+        default=None,
+        metavar="DIAS",
+        help="validade do cache de extração/OCR em dias (padrão: 30; 0 = sem expiração)",
+    )
+    a.add_argument(
+        "--escopo-memoria",
+        default=None,
+        metavar="ESCOPO",
+        help="namespace da memória de decisões (padrão: global)",
+    )
     a.set_defaults(func=cmd_anonimizar)
 
     m = sub.add_parser("abrir-mapa", help="exibe o conteúdo de um mapa cifrado")
     m.add_argument("arquivo")
     m.set_defaults(func=cmd_abrir_mapa)
+
+    rv = sub.add_parser(
+        "reverter",
+        help="reverte placeholders [CLASSE_N] apenas em um documento derivado (ex.: minuta)",
+    )
+    rv.add_argument("arquivo", help="documento derivado (.txt, .md ou .docx)")
+    rv.add_argument("--mapa", required=True, metavar="ARQUIVO.enc", help="mapa reverso cifrado")
+    rv.add_argument("--saida", required=True, metavar="PASTA", help="pasta de destino")
+    rv.add_argument(
+        "--modo",
+        choices=MODOS_REVERSAO,
+        default="completo",
+        help="completo (restaura dados originais) ou iniciais (ex.: J.M.S. para NOME)",
+    )
+    rv.add_argument(
+        "--classes",
+        nargs="+",
+        metavar="CLASSE",
+        help="restringe (em completo) ou adiciona (em iniciais) classes a reverter",
+    )
+    rv.add_argument("--forcar", action="store_true", help="sobrescreve saída existente")
+    rv.set_defaults(func=cmd_reverter)
+
+    lc = sub.add_parser("limpar-cache", help="remove entradas expiradas ou todas do cache SQLite")
+    lc.add_argument("--banco", required=True, metavar="ARQUIVO.sqlite3")
+    lc.add_argument("--ttl-dias", type=int, default=30, metavar="DIAS")
+    lc.add_argument("--tudo", action="store_true", help="remove todas as entradas do cache")
+    lc.set_defaults(func=cmd_limpar_cache)
+
+    hi = sub.add_parser("historico", help="exibe histórico de execuções registradas no SQLite")
+    hi.add_argument("--banco", required=True, metavar="ARQUIVO.sqlite3")
+    hi.add_argument("--limite", type=int, default=20)
+    hi.set_defaults(func=cmd_historico)
+
+    g = sub.add_parser("gui", help="abre a interface gráfica desktop (PySide6)")
+    g.set_defaults(func=cmd_gui)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] not in ("anonimizar", "abrir-mapa", "-h", "--help"):
+    if argv and argv[0] not in (
+        "anonimizar",
+        "abrir-mapa",
+        "reverter",
+        "limpar-cache",
+        "historico",
+        "gui",
+        "-h",
+        "--help",
+    ):
         argv.insert(0, "anonimizar")  # subcomando implícito
     args = construir_parser().parse_args(argv)
     if args.comando == "anonimizar":

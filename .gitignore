@@ -1,7 +1,11 @@
 __pycache__/
 .pytest_cache/
+.venv/
 *.anon.txt
 *.enc
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 
 inbox/**
 maps/**

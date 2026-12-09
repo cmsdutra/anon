@@ -91,8 +91,11 @@ def doc_pdf_escaneado(tmp_path: Path) -> Path:
 
 
 def rodar(*argumentos: str, entrada: str = "", esperar_ok: bool = True):
+    args = list(argumentos)
+    if "--config" not in args and "--sem-config" not in args:
+        args.append("--sem-config")
     proc = subprocess.run(
-        [sys.executable, str(SCRIPT), *argumentos],
+        [sys.executable, str(SCRIPT), *args],
         input=entrada,
         capture_output=True,
         text=True,
