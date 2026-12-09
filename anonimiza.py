@@ -17,6 +17,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from anon.engines import DetectionEngine, MOTORES_DISPONIVEIS, RegexEngine, criar_motor
+from anon.engines.base import AUTO_REGEX, REGEX_CNJ, REGEX_DOC_ID
+
 # --------------------------------------------------------------------------
 # Dependências opcionais (carregadas sob demanda para não exigir tudo sempre)
 # --------------------------------------------------------------------------
@@ -73,6 +76,10 @@ CHAVES_CONFIG: dict[str, type | tuple[type, ...]] = {
     "ocr_idioma": str,
     "tesseract_cmd": str,
     "sufixo_saida": str,
+    "motor": str,
+    "presidio_modelo": str,
+    "presidio_limiar_score": (int, float),
+    "presidio_limiar_auto": (int, float),
     "_comentario": str,
 }
 
@@ -328,28 +335,10 @@ def marcar_ambiguidades(entidades: list[Entidade]) -> dict[str, list[Entidade]]:
 
 
 # --------------------------------------------------------------------------
-# Detecção automática de padrões estruturados
+# Detecção automática de padrões estruturados (importados de anon.engines.base)
 # --------------------------------------------------------------------------
-
-REGEX_CNJ = re.compile(r"\d{7}[\-\s]?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4}")
-
-# Ids de documento/movimento do PJe (ex.: "Num. 2136521370", "Documento id 2136521370",
-# "(ID 2136521370)") — números longos sem formatação que não são telefone.
-REGEX_DOC_ID = re.compile(
-    r"\b(?:Num(?:ero|\.)?s?|Documento\s+ids?|IDs?|Id\.?s?)\s*[:\.\-]?\s*"
-    r"(\d{6,}(?:\s*(?:,|/|e|ou)\s*\d{6,})*)\b",
-    re.IGNORECASE,
-)
-
-AUTO_REGEX: dict[str, re.Pattern] = {
-    "CPF": re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}\-?\d{2}(?!\d)"),
-    "CNPJ": re.compile(r"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}\-?\d{2}(?!\d)"),
-    "CEP": re.compile(r"(?<!\d)\d{5}\-?\d{3}(?!\d)"),
-    "EMAIL": re.compile(r"[\w\.\-\+]+@[\w\-]+(?:\.[\w\-]+)+"),
-    "TELEFONE": re.compile(r"(?<!\d)(?:\+55\s?)?(?:\(?\d{2}\)?[\s\-\.]?)?9?\d{4}[\s\-\.]?\d{4}(?!\d)"),
-    "OAB": re.compile(r"\bOAB[\s/]*[A-Z]{2}[\s\-nº\.]*\d{2,6}\b", re.IGNORECASE),
-    "RG": re.compile(r"\bRG[\s:nº\.]*[\d\.\-]{5,15}\b", re.IGNORECASE),
-}
+# REGEX_CNJ, REGEX_DOC_ID e AUTO_REGEX são reexportados no topo do módulo
+# para manter compatibilidade com importações diretas.
 
 
 # --------------------------------------------------------------------------
@@ -604,6 +593,8 @@ class Ocorrencia:
     rotulo: str
     ambigua: bool = False
     candidatas: list[Entidade] = field(default_factory=list)
+    score: float = 1.0
+    motor: str = "regex"
 
 
 def coletar(
@@ -612,6 +603,8 @@ def coletar(
     ambiguos: dict[str, list[Entidade]],
     classes_auto: set[str],
     intervalos_ocr: list[tuple[int, int, bool]],
+    motor: DetectionEngine | None = None,
+    limiar_auto: float | None = None,
 ) -> list[Ocorrencia]:
     ocorrencias: list[Ocorrencia] = []
 
@@ -635,37 +628,30 @@ def coletar(
                 )
 
     if classes_auto:
-        spans_cnj = [(m.start(), m.end()) for m in REGEX_CNJ.finditer(texto)]
-        spans_doc_id = [
-            (m.start(1), m.end(1)) for m in REGEX_DOC_ID.finditer(texto)
-        ]
-        spans_cep = [(m.start(), m.end()) for m in AUTO_REGEX["CEP"].finditer(texto)]
-        for classe in sorted(classes_auto):
-            rx = AUTO_REGEX.get(classe)
-            if rx is None:
-                continue
-            for m in rx.finditer(texto):
-                if any(m.start() < f and i < m.end() for i, f in spans_cnj):
-                    continue  # parte de um número de processo CNJ
-                if classe == "TELEFONE" and any(
-                    m.start() < f and i < m.end() for i, f in spans_doc_id
-                ):
-                    continue  # id de documento/movimento do PJe, não é telefone
-                if classe == "TELEFONE" and any(
-                    m.start() < f and i < m.end() for i, f in spans_cep
-                ):
-                    continue  # já é um CEP
-                ocorrencias.append(
-                    Ocorrencia(
-                        m.start(),
-                        m.end(),
-                        m.group(0),
-                        classe,
-                        None,
-                        "checkpoint",
-                        "detectado automaticamente",
-                    )
+        motor_efetivo = motor or RegexEngine()
+        for det in motor_efetivo.detectar(texto, classes_auto):
+            modo = (
+                "auto"
+                if (
+                    limiar_auto is not None
+                    and det.origem == "presidio"
+                    and det.score >= limiar_auto
                 )
+                else "checkpoint"
+            )
+            ocorrencias.append(
+                Ocorrencia(
+                    det.inicio,
+                    det.fim,
+                    det.texto,
+                    det.classe,
+                    None,
+                    modo,
+                    det.rotulo,
+                    score=det.score,
+                    motor=det.origem,
+                )
+            )
 
     ocorrencias.extend(_coletar_fuzzy(texto, entidades, intervalos_ocr))
     return ocorrencias
@@ -716,10 +702,10 @@ def _coletar_fuzzy(
 
 
 def resolver_sobreposicoes(ocorrencias: list[Ocorrencia]) -> list[Ocorrencia]:
-    """Prefere o casamento automático; entre iguais, o mais longo."""
+    """Prefere o casamento automático; entre iguais, o mais longo e de maior score."""
     ordenadas = sorted(
         ocorrencias,
-        key=lambda o: (o.inicio, 0 if o.modo == "auto" else 1, -(o.fim - o.inicio)),
+        key=lambda o: (o.inicio, 0 if o.modo == "auto" else 1, -(o.fim - o.inicio), -o.score),
     )
     resultado: list[Ocorrencia] = []
     limite = -1
@@ -774,6 +760,7 @@ def processar(
     mapa: Mapa,
     args: argparse.Namespace,
     decisoes: dict[tuple[str, str], bool],
+    motor: DetectionEngine | None = None,
 ) -> tuple[str, Relatorio, list[dict]]:
     paginas = extrair(caminho, usar_ocr=not args.sem_ocr)
     texto, intervalos = montar_texto(paginas)
@@ -782,7 +769,15 @@ def processar(
 
     classes_auto = set() if args.sem_auto else set(args.classes_auto or CLASSES)
     ocorrencias = resolver_sobreposicoes(
-        coletar(texto, entidades, ambiguos, classes_auto, intervalos)
+        coletar(
+            texto,
+            entidades,
+            ambiguos,
+            classes_auto,
+            intervalos,
+            motor=motor,
+            limiar_auto=getattr(args, "presidio_limiar_auto", None),
+        )
     )
 
     pendentes = [o for o in ocorrencias if o.modo == "checkpoint" and not o.ambigua]
@@ -804,6 +799,8 @@ def processar(
                     "exemplo": exemplo.texto,
                     "ocorrencias": len(itens),
                     "motivo": exemplo.rotulo,
+                    "score": round(exemplo.score, 2),
+                    "motor": exemplo.motor,
                     "anonimizar": True,
                 }
             )
@@ -847,8 +844,7 @@ def processar(
             continue
         aplicadas.append(oco)
 
-    partes: list[str] = []
-    cursor = 0
+    spans_aplicados: list[tuple[int, int, str]] = []
     for oco in sorted(aplicadas, key=lambda o: o.inicio):
         if oco.entidade is not None:
             chave, valor = oco.entidade.chave, oco.entidade.valor
@@ -856,12 +852,20 @@ def processar(
             chave = re.sub(r"\D", "", oco.texto) if oco.classe in ("CPF", "CNPJ", "CEP") else normalizar(oco.texto)
             valor = oco.texto
         mascara = mapa.mascara(oco.classe, chave, valor)
-        partes.append(texto[cursor : oco.inicio])
-        partes.append(mascara)
-        cursor = oco.fim
+        spans_aplicados.append((oco.inicio, oco.fim, mascara))
         relatorio.substituicoes[oco.classe] = relatorio.substituicoes.get(oco.classe, 0) + 1
-    partes.append(texto[cursor:])
-    saida = "".join(partes)
+
+    if motor is not None and hasattr(motor, "anonimizar_spans"):
+        saida = motor.anonimizar_spans(texto, spans_aplicados)
+    else:
+        partes: list[str] = []
+        cursor = 0
+        for inicio_span, fim_span, mascara in spans_aplicados:
+            partes.append(texto[cursor:inicio_span])
+            partes.append(mascara)
+            cursor = fim_span
+        partes.append(texto[cursor:])
+        saida = "".join(partes)
 
     permitidos = {normalizar(o.texto) for o in recusadas}
     for chave, ok in decisoes.items():
@@ -970,6 +974,19 @@ def cmd_anonimizar(args: argparse.Namespace) -> int:
         ):
             decisoes[(item["classe"], item["chave"])] = bool(item.get("anonimizar"))
 
+    motor_nome = getattr(args, "motor", None) or "regex"
+    if not args.sem_auto and motor_nome != "regex":
+        try:
+            motor = criar_motor(
+                motor_nome,
+                modelo_presidio=getattr(args, "presidio_modelo", None),
+                limiar_score=getattr(args, "presidio_limiar_score", 0.5),
+            )
+        except (RuntimeError, ValueError) as exc:
+            erro(str(exc))
+    else:
+        motor = RegexEngine()
+
     revisao_total: list[dict] = []
     relatorios: list[Relatorio] = []
     resultados: list[tuple[Path, str]] = []
@@ -980,7 +997,7 @@ def cmd_anonimizar(args: argparse.Namespace) -> int:
         if destino.exists() and not args.forcar:
             erro(f"{destino} já existe; use --forcar para sobrescrever")
         texto, relatorio, revisao = processar(
-            arquivo, entidades, ambiguos, mapa, args, decisoes
+            arquivo, entidades, ambiguos, mapa, args, decisoes, motor=motor
         )
         revisao_total += revisao
         relatorios.append(relatorio)
@@ -1071,6 +1088,14 @@ def carregar_config(args: argparse.Namespace) -> dict:
                 f"opção desconhecida em obrigatorias: {opcao!r} "
                 f"(aceitas: {', '.join(sorted(EXIGIVEIS))})"
             )
+    if dados.get("motor") and dados["motor"] not in MOTORES_DISPONIVEIS:
+        erro(
+            f"motor desconhecido na configuração {caminho}: {dados['motor']!r} "
+            f"(aceitos: {', '.join(MOTORES_DISPONIVEIS)})"
+        )
+    for limiar_chave in ("presidio_limiar_score", "presidio_limiar_auto"):
+        if limiar_chave in dados and not (0.0 <= float(dados[limiar_chave]) <= 1.0):
+            erro(f"em {caminho}, {limiar_chave!r} deve estar entre 0 e 1")
     dados["_arquivo"] = str(caminho)
     return dados
 
@@ -1093,6 +1118,14 @@ def aplicar_config(args: argparse.Namespace, cfg: dict) -> None:
         args.saida = texto("saida_padrao")
     if args.mapa is None:
         args.mapa = texto("mapa_padrao")
+    if getattr(args, "motor", None) is None:
+        args.motor = texto("motor") or "regex"
+    if getattr(args, "presidio_modelo", None) is None:
+        args.presidio_modelo = texto("presidio_modelo") or "auto"
+    if getattr(args, "presidio_limiar_score", None) is None:
+        args.presidio_limiar_score = float(cfg.get("presidio_limiar_score", 0.5))
+    if getattr(args, "presidio_limiar_auto", None) is None and "presidio_limiar_auto" in cfg:
+        args.presidio_limiar_auto = float(cfg["presidio_limiar_auto"])
     for flag in ("recursivo", "forcar", "sem_auto", "sem_ocr"):
         if getattr(args, flag) is None:
             setattr(args, flag, bool(cfg.get(flag, False)))
@@ -1151,6 +1184,32 @@ def construir_parser() -> argparse.ArgumentParser:
     a.add_argument("--sem-config", action="store_true", help="ignora qualquer arquivo de configuração")
     a.add_argument("--revisao", metavar="ARQUIVO.json", help="grava os candidatos em vez de perguntar")
     a.add_argument("--aplicar-revisao", metavar="ARQUIVO.json", help="aplica decisões de um arquivo de revisão")
+    a.add_argument(
+        "--motor",
+        choices=MOTORES_DISPONIVEIS,
+        default=None,
+        help="motor de detecção automática: regex (padrão), presidio ou hibrido",
+    )
+    a.add_argument(
+        "--presidio-modelo",
+        default=None,
+        metavar="MODELO",
+        help="modelo spaCy PT para o Presidio (padrão: auto → pt_core_news_lg/md/sm)",
+    )
+    a.add_argument(
+        "--presidio-limiar-score",
+        type=float,
+        default=None,
+        metavar="0..1",
+        help="score mínimo do Presidio para propor detecção (padrão: 0.5)",
+    )
+    a.add_argument(
+        "--presidio-limiar-auto",
+        type=float,
+        default=None,
+        metavar="0..1",
+        help="score mínimo do Presidio para anonimizar automaticamente sem checkpoint",
+    )
     a.set_defaults(func=cmd_anonimizar)
 
     m = sub.add_parser("abrir-mapa", help="exibe o conteúdo de um mapa cifrado")

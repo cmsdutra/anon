@@ -9,8 +9,8 @@ ou escaneado, via OCR) e grava sempre `.txt`.
 Clone o repositório:
 
 ```bash
-git clone https://github.com/cmsdutra/Anonimizador.git
-cd Anonimizador
+git clone https://github.com/cmsdutra/anon.git
+cd anon
 ```
 
 Instale as dependências:
@@ -63,6 +63,10 @@ Saída: `<nome-original>.anon.txt` na pasta de `--saida`. Nunca sobrescreve sem
 | `--sem-ocr` | não faz OCR de PDF sem camada de texto |
 | `--revisao r.json` | em vez de perguntar, grava os candidatos para revisão |
 | `--aplicar-revisao r.json` | aplica as decisões do arquivo revisado |
+| `--motor {regex,presidio,hibrido}` | motor de detecção automática (`regex` padrão, `presidio` ou `hibrido`) |
+| `--presidio-modelo MODELO` | modelo spaCy PT para o Presidio (`auto` → `pt_core_news_lg`/`md`/`sm`) |
+| `--presidio-limiar-score 0..1` | score mínimo do Presidio para propor candidato (padrão `0.5`) |
+| `--presidio-limiar-auto 0..1` | score mínimo do Presidio para anonimizar automaticamente sem checkpoint |
 | `--config c.json` | usa esta configuração em vez da procurada automaticamente |
 | `--sem-config` | ignora qualquer arquivo de configuração |
 
@@ -97,6 +101,10 @@ de comando sempre vence: a configuração só preenche o que você não digitou.
 | `ocr_idioma` | texto | idioma passado ao Tesseract (padrão `por`) |
 | `tesseract_cmd` | texto | caminho do binário do Tesseract, se estiver em local incomum |
 | `sufixo_saida` | texto | sufixo do arquivo gerado (padrão `.anon.txt`) |
+| `motor` | texto | motor de detecção automática: `regex`, `presidio` ou `hibrido` |
+| `presidio_modelo` | texto | modelo spaCy PT para o Presidio (`auto` ou nome do pacote) |
+| `presidio_limiar_score` | número | score mínimo (0–1) do Presidio para propor detecção (padrão `0.5`) |
+| `presidio_limiar_auto` | número | score mínimo (0–1) do Presidio para anonimização automática sem checkpoint |
 | `_comentario` | texto | espaço livre para anotação; JSON não aceita comentários |
 
 Texto vazio (`""`) equivale a não definir a chave. Chave desconhecida, tipo
