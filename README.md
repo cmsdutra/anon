@@ -177,6 +177,12 @@ que fica no histórico do shell.
 - Arquivo existente → pede a senha e **continua a numeração**, de modo que uma
   peça processada amanhã reuse `[NOME_1]` para a mesma pessoa.
 - Leitura: `py -3 anonimiza.py abrir-mapa mapa.enc`.
+- Reversão seletiva de documento derivado (ex.: minuta de decisão):
+  ```bash
+  python3 anonimiza.py reverter minuta.docx --mapa mapa.enc --saida ./finais
+  python3 anonimiza.py reverter minuta.docx --mapa mapa.enc --saida ./finais --modo iniciais
+  ```
+  No modo `iniciais`, nomes são convertidos para iniciais (`João Marcelo Silva` → `J.M.S.`, ignorando preposições) e demais classes permanecem mascaradas salvo se listadas em `--classes`.
 
 **Senha perdida = mapa irrecuperável.** O `mapa.enc` é o arquivo mais sensível
 do fluxo: ele contém todos os dados pessoais.
