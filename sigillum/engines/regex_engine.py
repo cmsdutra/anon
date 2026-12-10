@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from anon.engines.base import AUTO_REGEX, DetectionResult, sobrepoe, spans_excluidos
+from sigillum.engines.base import AUTO_REGEX, DetectionResult, sobrepoe, spans_excluidos
 
 
 class RegexEngine:

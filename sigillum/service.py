@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import Callable
 
 import anonimiza as an
-from anon import __version__
-from anon.engines import DetectionEngine, RegexEngine, criar_motor
-from anon.reverter import ResultadoReversao, reverter_docx, reverter_texto
-from anon.storage import StorageDB, decifrar_bytes, hash_arquivo
+from sigillum import __version__
+from sigillum.engines import DetectionEngine, RegexEngine, criar_motor
+from sigillum.reverter import ResultadoReversao, reverter_docx, reverter_texto
+from sigillum.storage import StorageDB, decifrar_bytes, hash_arquivo
 
 
 @dataclass
@@ -339,7 +339,7 @@ def processar_lote(
         if store is not None:
             store.registrar_execucao(
                 motor=motor_nome,
-                versao_anon=__version__,
+                versao_sigillum=__version__,
                 escopo=escopo_memoria,
                 arquivos=[
                     {

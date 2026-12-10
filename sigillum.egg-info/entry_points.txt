@@ -1,0 +1,3 @@
+[console_scripts]
+sigillum = anonimiza:main
+sigillum-gui = sigillum.gui:executar_gui

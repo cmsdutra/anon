@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from anon.engines.base import DetectionEngine, DetectionResult
-from anon.engines.presidio_engine import PresidioEngine
-from anon.engines.regex_engine import RegexEngine
+from sigillum.engines.base import DetectionEngine, DetectionResult
+from sigillum.engines.presidio_engine import PresidioEngine
+from sigillum.engines.regex_engine import RegexEngine
 
 MOTORES_DISPONIVEIS = ("regex", "presidio", "hibrido")
 

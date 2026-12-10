@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import anonimiza as an  # noqa: E402
-from anon.service import (  # noqa: E402
+from sigillum.service import (  # noqa: E402
     EntidadesExplicitas,
     abrir_mapa_com_senha,
     analisar_texto,
@@ -72,7 +72,7 @@ def test_servico_processar_lote_com_sqlite_e_progresso(tmp_path: Path):
     )
     assert progresso == [(1, 1, "peticao.txt")]
     assert len(rels) == 1
-    assert "[NOME_1]" in (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    assert "[NOME_1]" in (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert rels[0].cache_hit is False
 
     # Segunda execução no mesmo banco deve usar cache
@@ -89,7 +89,7 @@ def test_servico_processar_lote_com_sqlite_e_progresso(tmp_path: Path):
 def test_gui_modo_texto_rapido_pje_offscreen():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     QtWidgets = pytest.importorskip("PySide6.QtWidgets")
-    from anon.gui.app import JanelaPrincipal
+    from sigillum.gui.app import JanelaPrincipal
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     janela = JanelaPrincipal()

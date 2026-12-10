@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -12,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from anon.storage import (  # noqa: E402
+from sigillum.storage import (  # noqa: E402
     ErroCriptografia,
     SCHEMA_VERSAO,
     StorageDB,
@@ -33,6 +34,7 @@ def rodar(*argumentos: str, esperar_ok: bool = True):
         text=True,
         encoding="utf-8",
         errors="replace",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
     if esperar_ok:
         assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -45,7 +47,7 @@ def rodar(*argumentos: str, esperar_ok: bool = True):
 
 
 def test_schema_wal_e_migracao(tmp_path: Path):
-    db_path = tmp_path / "anon.sqlite3"
+    db_path = tmp_path / "sigillum.sqlite3"
     with StorageDB(db_path) as store:
         assert store.versao_schema == SCHEMA_VERSAO
         modo = store._conn.execute("PRAGMA journal_mode;").fetchone()[0]
@@ -165,7 +167,7 @@ def test_cli_cache_memoria_historico_e_limpar_cache(tmp_path: Path):
         "Contato: joao.souza@exemplo.com.br\nCPF: 123.456.789-00\n",
         encoding="utf-8",
     )
-    banco = tmp_path / "anon.sqlite3"
+    banco = tmp_path / "sigillum.sqlite3"
     revisao = tmp_path / "revisao.json"
     saida1 = tmp_path / "out1"
     saida2 = tmp_path / "out2"
@@ -194,7 +196,7 @@ def test_cli_cache_memoria_historico_e_limpar_cache(tmp_path: Path):
         "--aplicar-revisao", str(revisao),
     )
     assert "[cache]" in proc2.stdout
-    texto2 = (saida2 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto2 = (saida2 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[EMAIL_1]" in texto2
     assert "123.456.789-00" in texto2
 
@@ -205,7 +207,7 @@ def test_cli_cache_memoria_historico_e_limpar_cache(tmp_path: Path):
         "--banco", str(banco),
     )
     assert "[cache]" in proc3.stdout
-    texto3 = (saida3 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto3 = (saida3 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[EMAIL_1]" in texto3
     assert "123.456.789-00" in texto3
 

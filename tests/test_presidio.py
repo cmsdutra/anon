@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -11,8 +12,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from anon.engines import MOTORES_DISPONIVEIS, RegexEngine, criar_motor  # noqa: E402
-from anon.engines.base import validar_cnpj, validar_cpf  # noqa: E402
+from sigillum.engines import MOTORES_DISPONIVEIS, RegexEngine, criar_motor  # noqa: E402
+from sigillum.engines.base import validar_cnpj, validar_cpf  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 SCRIPT = RAIZ / "anonimiza.py"
@@ -20,7 +21,7 @@ SCRIPT = RAIZ / "anonimiza.py"
 
 def _presidio_disponivel() -> bool:
     try:
-        from anon.engines.presidio_engine import resolver_modelo_spacy
+        from sigillum.engines.presidio_engine import resolver_modelo_spacy
 
         resolver_modelo_spacy("auto")
         return True
@@ -56,6 +57,7 @@ def rodar(*argumentos: str, esperar_ok: bool = True):
         text=True,
         encoding="utf-8",
         errors="replace",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
     if esperar_ok:
         assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -167,7 +169,7 @@ def test_cli_presidio_fluxo_revisao_e_aplicacao(tmp_path: Path):
         "--motor", "presidio",
         "--aplicar-revisao", str(revisao),
     )
-    texto_final = (saida2 / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto_final = (saida2 / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[CPF_1]" in texto_final
     assert "[CNPJ_1]" in texto_final
     assert "[EMAIL_1]" in texto_final
@@ -189,7 +191,7 @@ def test_cli_presidio_limiar_auto_anonimiza_alta_confianca(tmp_path: Path):
         "--motor", "presidio",
         "--presidio-limiar-auto", "0.85",
     )
-    texto_final = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto_final = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     # CPF validado (score 1.0) e e-mail (score 0.90) devem ser anonimizados automaticamente
     assert "[CPF_1]" in texto_final
     assert "[EMAIL_1]" in texto_final
@@ -212,7 +214,7 @@ def test_cli_motor_hibrido_com_entidade_explicita(tmp_path: Path):
         "--nome", "João Carlos da Silva Souza",
         "--presidio-limiar-auto", "0.90",
     )
-    texto_final = (saida / "peticao.anon.txt").read_text(encoding="utf-8")
+    texto_final = (saida / "peticao.sigillum.txt").read_text(encoding="utf-8")
     assert "[NOME_1]" in texto_final
     assert "João Carlos da Silva Souza" not in texto_final
     assert "[CPF_1]" in texto_final

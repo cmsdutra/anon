@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from presidio_analyzer import Pattern, PatternRecognizer
 
-from anon.engines.base import validar_cnpj, validar_cpf
+from sigillum.engines.base import validar_cnpj, validar_cpf
 
 
 class BrCpfRecognizer(PatternRecognizer):

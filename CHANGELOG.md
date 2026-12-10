@@ -7,7 +7,11 @@ Todas as mudanças notáveis deste projeto são documentadas neste arquivo, segu
 ### Adicionado
 - Ícone oficial do aplicativo (`anon/assets/icon.png` 512×512 transparente e `anon/assets/icon.ico` multi-resolução para Windows), integrado à janela e à barra de tarefas da interface gráfica PySide6.
 
+### Alterado
+- Pacote Python renomeado de `anon` para `sigillum` (`import sigillum`, `python -m sigillum.gui`). Os comandos instalados passam a ser `sigillum` e `sigillum-gui` (antes `anon` e `anon-gui`), e o nome de distribuição em `pyproject.toml` passa a ser `sigillum`. O sufixo padrão de saída passa de `.anon.txt` para `.sigillum.txt`, os cabeçalhos dos arquivos cifrados passam de `ANONMAP1`/`ANONCAC1` para `SIGLMAP1`/`SIGLCAC1` e a coluna `versao_anon` do SQLite passa a se chamar `versao_sigillum`. **Incompatível** com mapas `.enc` e bancos SQLite gerados por versões anteriores.
+
 ### Documentação
+- Repositório renomeado de `cmsdutra/anon` para `cmsdutra/sigillum`; URL de clone e documentação atualizadas.
 - Documentados os requisitos de sistema da interface gráfica (`PySide6`) em `README.md`, incluindo `libxcb-cursor0` (Debian/Ubuntu X11), `xcb-util-cursor` (Fedora X11) e funcionamento nativo no Windows e macOS.
 
 ## [0.2.0] - 2026-12-09
